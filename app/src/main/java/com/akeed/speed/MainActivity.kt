@@ -28,7 +28,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
@@ -81,6 +83,7 @@ class MainActivity : AppCompatActivity() {
     private var updateBusy = false
     private var pendingInstallApk: File? = null
     private var updateDialog: AlertDialog? = null
+    private var gaugeStyleToast: Toast? = null
     private val speedPackUpdater by lazy { SpeedPackUpdater(this) }
     private var speedPackBusy = false
 
@@ -244,7 +247,8 @@ class MainActivity : AppCompatActivity() {
         settingsRepository.setTomTomApiKey(key)
         SpeedMonitorService.refresh(this)
         renderApiKeyStatus()
-        Toast.makeText(this, R.string.api_key_saved_toast, Toast.LENGTH_SHORT).show()
+        val toastRes = if (key.isEmpty()) R.string.api_key_cleared_toast else R.string.api_key_saved_toast
+        Toast.makeText(this, toastRes, Toast.LENGTH_SHORT).show()
         hideApiKeyKeyboard()
     }
 
@@ -314,13 +318,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderOfflineDataStatus() {
         val imported = offlineZoneStore.importedCount()
-        binding.offlineDataStatus.text = getString(
-            R.string.offline_data_status,
-            LocalSpeedLimitRepository.BUILT_IN_ZONE_COUNT,
-            imported
-        )
-        binding.clearOfflineDataButton.isEnabled = imported > 0
-        binding.clearOfflineDataButton.alpha = if (imported > 0) 1f else 0.45f
+        binding.offlineDataStatus.text = getString(R.string.offline_data_status, imported)
+        binding.offlineDataStatus.isVisible = imported > 0
+        binding.clearOfflineDataButton.isVisible = imported > 0
     }
 
     private fun confirmClearOfflineData() {
@@ -506,15 +506,15 @@ class MainActivity : AppCompatActivity() {
     private fun formatCalibrationPercent(percent: Int): String =
         if (percent > 0) "+$percent%" else "$percent%"
 
+    private fun gaugeStyleNames(): List<String> = listOf(
+        getString(R.string.gauge_style_classic),
+        getString(R.string.gauge_style_minimal),
+        getString(R.string.gauge_style_sport),
+        getString(R.string.gauge_style_modern)
+    )
+
     private fun setupAppearanceControls() {
-        binding.gaugeStyleSpinner.adapter = createSpinnerAdapter(
-            listOf(
-                getString(R.string.gauge_style_classic),
-                getString(R.string.gauge_style_minimal),
-                getString(R.string.gauge_style_sport),
-                getString(R.string.gauge_style_modern)
-            )
-        )
+        binding.gaugeStyleSpinner.adapter = createSpinnerAdapter(gaugeStyleNames())
         binding.gaugeStyleSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 if (suppressAppearanceCallbacks) return
@@ -593,6 +593,16 @@ class MainActivity : AppCompatActivity() {
         binding.settingsButton.setOnClickListener { openPanel() }
         binding.statusChip.setOnClickListener { openPanel() }
         binding.clockCard.setOnClickListener { cycleClockTheme() }
+        binding.speedArea.setOnLongClickListener {
+            cycleGaugeStyle()
+            true
+        }
+        ViewCompat.replaceAccessibilityAction(
+            binding.speedArea,
+            AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK,
+            getString(R.string.cd_gauge_style_hint),
+            null
+        )
         binding.idleContainer.setOnClickListener {
             if (idleModeShown) {
                 idleDismissedByTouch = true
@@ -740,6 +750,24 @@ class MainActivity : AppCompatActivity() {
             binding.clockThemeSpinner.setSelection(next, false)
             suppressAppearanceCallbacks = false
         }
+    }
+
+    private fun cycleGaugeStyle() {
+        val current = settingsRepository.current().gaugeStyle
+        val next = (current + 1) % AppSettings.GAUGE_STYLE_COUNT
+        settingsRepository.setGaugeStyle(next)
+        render(latestSnapshot)
+        if (panelOpen) {
+            suppressAppearanceCallbacks = true
+            binding.gaugeStyleSpinner.setSelection(next, false)
+            suppressAppearanceCallbacks = false
+        }
+        gaugeStyleToast?.cancel()
+        gaugeStyleToast = Toast.makeText(
+            this,
+            getString(R.string.gauge_style_changed_toast, gaugeStyleNames()[next]),
+            Toast.LENGTH_SHORT
+        ).also { it.show() }
     }
 
     private fun render(snapshot: MonitorSnapshot) {
