@@ -18,18 +18,24 @@ import android.view.WindowManager
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.SeekBar
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
 import com.akeed.speed.data.City
 import com.akeed.speed.data.LocalSpeedLimitRepository
+import com.akeed.speed.data.OfflineZoneStore
 import com.akeed.speed.data.SpeedZone
 import com.akeed.speed.databinding.ActivityMainBinding
 import com.akeed.speed.domain.GpsState
@@ -39,6 +45,9 @@ import com.akeed.speed.settings.AppSettings
 import com.akeed.speed.settings.AppSettingsRepository
 import com.akeed.speed.ui.ClockView
 import com.akeed.speed.ui.SpeedGaugeView
+import com.akeed.speed.update.AppUpdater
+import com.akeed.speed.update.UpdateManifest
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -48,7 +57,8 @@ import kotlin.math.roundToInt
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
-    private val repository = LocalSpeedLimitRepository()
+    private val offlineZoneStore by lazy { OfflineZoneStore(this) }
+    private var repository = LocalSpeedLimitRepository()
     private val settingsRepository by lazy { AppSettingsRepository(this) }
     private val clockHandler = Handler(Looper.getMainLooper())
 
@@ -64,6 +74,12 @@ class MainActivity : AppCompatActivity() {
     private var idleDismissedByTouch = false
     private var idleDriftAnimator: ValueAnimator? = null
     private var lastDockAnchor = floatArrayOf(0f, 0f, 0.35f)
+    private val appUpdater by lazy { AppUpdater(this) }
+    private var availableUpdate: UpdateManifest? = null
+    private var updatePromptPending = false
+    private var updateBusy = false
+    private var pendingInstallApk: File? = null
+    private var updateDialog: AlertDialog? = null
 
     private val stateListener: (MonitorSnapshot) -> Unit = { snapshot ->
         latestSnapshot = snapshot
@@ -85,10 +101,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val offlineFilePicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) importOfflineFile(uri)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        repository = LocalSpeedLimitRepository(offlineZoneStore.loadZones())
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -97,10 +120,21 @@ class MainActivity : AppCompatActivity() {
         setupSettingsControls()
         setupAppearanceControls()
         setupBackgroundControls()
+        setupApiKeyControls()
+        setupOfflineControls()
         setupDemoPanel()
+        setupUpdateControls()
         setupClickListeners()
         updateClock()
         SpeedMonitorService.start(this)
+        appUpdater.deleteInstalledDownloads()
+        if (appUpdater.isAutoCheckDue()) checkForUpdate(userInitiated = false)
+    }
+
+    override fun onDestroy() {
+        updateDialog?.dismiss()
+        appUpdater.shutdown()
+        super.onDestroy()
     }
 
     override fun onStart() {
@@ -116,6 +150,12 @@ class MainActivity : AppCompatActivity() {
         hideSystemBars()
         syncOverlaySwitch()
         SpeedMonitorService.refresh(this)
+        pendingInstallApk?.let { apk ->
+            if (appUpdater.canInstallPackages()) {
+                pendingInstallApk = null
+                launchInstaller(apk)
+            }
+        }
     }
 
     override fun onStop() {
@@ -179,7 +219,257 @@ class MainActivity : AppCompatActivity() {
         binding.switchAutoStart.isChecked = settings.autoStartOnBoot
         binding.switchOverlay.isChecked = settings.overlayEnabled
         binding.switchIdleClock.isChecked = settings.idleClockEnabled
+        binding.switchOfflineMode.isChecked = settings.offlineMode
+        binding.apiKeyInput.setText(settings.tomtomApiKey)
+        renderApiKeyStatus()
+        renderOfflineDataStatus()
     }
+
+    private fun setupApiKeyControls() {
+        binding.saveApiKeyButton.setOnClickListener { saveApiKey() }
+        binding.apiKeyInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                saveApiKey()
+                true
+            } else {
+                false
+            }
+        }
+        renderApiKeyStatus()
+    }
+
+    private fun saveApiKey() {
+        val key = binding.apiKeyInput.text?.toString()?.trim().orEmpty()
+        binding.apiKeyInput.setText(key)
+        binding.apiKeyInput.setSelection(key.length)
+        settingsRepository.setTomTomApiKey(key)
+        SpeedMonitorService.refresh(this)
+        renderApiKeyStatus()
+        Toast.makeText(this, R.string.api_key_saved_toast, Toast.LENGTH_SHORT).show()
+        hideApiKeyKeyboard()
+    }
+
+    private fun hideApiKeyKeyboard() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(binding.apiKeyInput.windowToken, 0)
+        binding.apiKeyInput.clearFocus()
+    }
+
+    private fun renderApiKeyStatus() {
+        val stored = settingsRepository.current().tomtomApiKey.trim()
+        val statusRes = when {
+            stored.isNotEmpty() -> R.string.api_key_status_saved
+            BuildConfig.TOMTOM_API_KEY.isNotBlank() -> R.string.api_key_status_builtin
+            else -> R.string.api_key_status_missing
+        }
+        binding.apiKeyStatus.setText(statusRes)
+    }
+
+    private fun setupOfflineControls() {
+        binding.switchOfflineMode.setOnCheckedChangeListener { _, isChecked ->
+            if (updatingUi) return@setOnCheckedChangeListener
+            settingsRepository.setOfflineMode(isChecked)
+        }
+        binding.importOfflineDataButton.setOnClickListener {
+            val opened = runCatching { offlineFilePicker.launch(arrayOf("*/*")) }.isSuccess
+            if (!opened) {
+                Toast.makeText(this, R.string.offline_import_no_picker, Toast.LENGTH_LONG).show()
+            }
+        }
+        binding.clearOfflineDataButton.setOnClickListener { confirmClearOfflineData() }
+        renderOfflineDataStatus()
+    }
+
+    private fun renderOfflineDataStatus() {
+        val imported = offlineZoneStore.importedCount()
+        binding.offlineDataStatus.text = getString(
+            R.string.offline_data_status,
+            LocalSpeedLimitRepository.BUILT_IN_ZONE_COUNT,
+            imported
+        )
+        binding.clearOfflineDataButton.isEnabled = imported > 0
+        binding.clearOfflineDataButton.alpha = if (imported > 0) 1f else 0.45f
+    }
+
+    private fun importOfflineFile(uri: Uri) {
+        val result = runCatching {
+            val text = contentResolver.openInputStream(uri)?.use { stream ->
+                stream.bufferedReader(Charsets.UTF_8).use { reader ->
+                    val builder = StringBuilder()
+                    val buffer = CharArray(8192)
+                    while (true) {
+                        val read = reader.read(buffer)
+                        if (read < 0) break
+                        builder.append(buffer, 0, read)
+                        if (builder.length > MAX_OFFLINE_FILE_CHARS) error(ERROR_TOO_LARGE)
+                    }
+                    builder.toString()
+                }
+            } ?: error(ERROR_READ_FAILED)
+            offlineZoneStore.importFrom(text)
+        }
+        val parsed = result.getOrNull()
+        if (parsed == null) {
+            val tooLarge = result.exceptionOrNull()?.message == ERROR_TOO_LARGE
+            val messageRes = if (tooLarge) R.string.offline_import_too_large else R.string.offline_import_failed
+            Toast.makeText(this, messageRes, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!parsed.hasZones) {
+            val detail = parsed.errors.firstOrNull()
+            val message = if (detail != null) {
+                getString(R.string.offline_import_error_detail, detail)
+            } else {
+                getString(R.string.offline_import_invalid)
+            }
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            renderOfflineDataStatus()
+            return
+        }
+        val message = if (parsed.errors.isEmpty()) {
+            getString(R.string.offline_import_success, parsed.zones.size)
+        } else {
+            getString(R.string.offline_import_partial, parsed.zones.size, parsed.errors.size)
+        }
+        applyOfflineDataChange(message)
+    }
+
+    private fun confirmClearOfflineData() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.offline_clear_title)
+            .setMessage(R.string.offline_clear_message)
+            .setPositiveButton(R.string.offline_clear_confirm) { _, _ -> clearOfflineData() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun clearOfflineData() {
+        offlineZoneStore.clear()
+        applyOfflineDataChange(getString(R.string.offline_clear_done))
+    }
+
+    private fun applyOfflineDataChange(message: String) {
+        repository = LocalSpeedLimitRepository(offlineZoneStore.loadZones())
+        SpeedMonitorService.reloadOfflineData(this)
+        if (panelOpen) {
+            populateZones(selectedCity, preferredZoneId = latestSnapshot.zoneId, sendSelection = false)
+        }
+        renderOfflineDataStatus()
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun setupUpdateControls() {
+        binding.installedVersionText.text =
+            getString(R.string.update_installed_version, appUpdater.installedVersionName)
+        binding.updateActionButton.setOnClickListener {
+            val update = availableUpdate
+            if (update == null) checkForUpdate(userInitiated = true) else downloadAndInstall(update)
+        }
+        renderUpdateButton()
+    }
+
+    private fun checkForUpdate(userInitiated: Boolean) {
+        if (updateBusy) return
+        updateBusy = true
+        if (userInitiated) showUpdateStatus(getString(R.string.update_status_checking))
+        renderUpdateButton()
+        appUpdater.checkForUpdate { result ->
+            if (isDestroyed) return@checkForUpdate
+            updateBusy = false
+            when (result) {
+                is AppUpdater.CheckResult.Available -> {
+                    availableUpdate = result.manifest
+                    updatePromptPending = !userInitiated
+                    showUpdateStatus(getString(R.string.update_status_available, result.manifest.versionName))
+                }
+                AppUpdater.CheckResult.UpToDate ->
+                    if (userInitiated) showUpdateStatus(getString(R.string.update_status_up_to_date))
+                AppUpdater.CheckResult.Failed ->
+                    if (userInitiated) showUpdateStatus(getString(R.string.update_status_failed))
+            }
+            renderUpdateButton()
+            maybePromptForUpdate()
+        }
+    }
+
+    private fun maybePromptForUpdate() {
+        if (!updatePromptPending || isMoving() || updateBusy) return
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        val update = availableUpdate ?: return
+        updatePromptPending = false
+        val notes = update.notes.ifBlank { getString(R.string.update_dialog_default_notes) }
+        updateDialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.update_dialog_title, update.versionName))
+            .setMessage(notes)
+            .setPositiveButton(R.string.update_dialog_install) { _, _ -> downloadAndInstall(update) }
+            .setNegativeButton(R.string.update_dialog_later, null)
+            .show()
+    }
+
+    private fun downloadAndInstall(update: UpdateManifest) {
+        if (updateBusy) return
+        if (isMoving()) {
+            Toast.makeText(this, R.string.update_blocked_while_driving, Toast.LENGTH_LONG).show()
+            return
+        }
+        updateBusy = true
+        renderUpdateButton()
+        showUpdateStatus(getString(R.string.update_status_downloading, 0))
+        appUpdater.download(
+            update,
+            onProgress = { percent ->
+                if (!isDestroyed) showUpdateStatus(getString(R.string.update_status_downloading, percent))
+            }
+        ) { apk ->
+            if (isDestroyed) return@download
+            updateBusy = false
+            renderUpdateButton()
+            if (apk == null) {
+                showUpdateStatus(getString(R.string.update_status_download_failed))
+                return@download
+            }
+            showUpdateStatus(getString(R.string.update_status_ready))
+            installApk(apk)
+        }
+    }
+
+    private fun installApk(apk: File) {
+        if (appUpdater.canInstallPackages()) {
+            launchInstaller(apk)
+            return
+        }
+        pendingInstallApk = apk
+        Toast.makeText(this, R.string.update_allow_install_toast, Toast.LENGTH_LONG).show()
+        val opened = runCatching { startActivity(appUpdater.installPermissionIntent()) }.isSuccess
+        if (!opened) {
+            pendingInstallApk = null
+            Toast.makeText(this, R.string.update_no_installer, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun launchInstaller(apk: File) {
+        val opened = runCatching { startActivity(appUpdater.installIntent(apk)) }.isSuccess
+        if (!opened) Toast.makeText(this, R.string.update_no_installer, Toast.LENGTH_LONG).show()
+    }
+
+    private fun renderUpdateButton() {
+        val update = availableUpdate
+        binding.updateActionButton.text = if (update != null) {
+            getString(R.string.update_install_button, update.versionName)
+        } else {
+            getString(R.string.update_check_button)
+        }
+        binding.updateActionButton.isEnabled = !updateBusy
+        binding.updateActionButton.alpha = if (updateBusy) 0.45f else 1f
+    }
+
+    private fun showUpdateStatus(message: String) {
+        binding.updateStatusText.isVisible = true
+        binding.updateStatusText.text = message
+    }
+
+    private fun isMoving(): Boolean =
+        !latestSnapshot.demoEnabled && (latestSnapshot.speedKmh ?: 0f) >= MOVING_SPEED_KMH
 
     private fun setupBackgroundControls() {
         binding.switchAutoStart.setOnCheckedChangeListener { _, isChecked ->
@@ -355,6 +645,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onBackPressed() {
+        if (panelOpen) {
+            closePanel()
+        } else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
+    }
+
     private fun openPanel() {
         if (panelOpen) return
         panelOpen = true
@@ -362,13 +661,10 @@ class MainActivity : AppCompatActivity() {
         populatePanelFrom(latestSnapshot)
         binding.panelScrim.isVisible = true
         binding.demoPanel.isVisible = true
-        binding.panelScrim.alpha = 0f
-        binding.panelScrim.animate().alpha(1f).setDuration(180L).start()
+        binding.panelScrim.alpha = 1f
         binding.demoPanel.alpha = 0f
-        binding.demoPanel.translationX = 36f * resources.displayMetrics.density
         binding.demoPanel.animate()
             .alpha(1f)
-            .translationX(0f)
             .setDuration(200L)
             .start()
     }
@@ -376,17 +672,16 @@ class MainActivity : AppCompatActivity() {
     private fun closePanel() {
         if (!panelOpen) return
         panelOpen = false
+        hideApiKeyKeyboard()
         binding.demoPanel.animate().cancel()
         binding.panelScrim.animate().cancel()
-        binding.panelScrim.animate().alpha(0f).setDuration(130L).start()
         binding.demoPanel.animate()
             .alpha(0f)
-            .setDuration(130L)
+            .setDuration(150L)
             .withEndAction {
                 if (!panelOpen) {
                     binding.demoPanel.isVisible = false
                     binding.panelScrim.isVisible = false
-                    binding.demoPanel.translationX = 0f
                 }
             }
             .start()
@@ -409,7 +704,7 @@ class MainActivity : AppCompatActivity() {
         syncDemoControlsEnabled(snapshot.demoEnabled)
 
         val zone = snapshot.zoneId?.let(repository::zoneById)
-        val city = zone?.city ?: City.JEDDAH
+        val city = if (zone?.city == City.MAKKAH) City.MAKKAH else City.JEDDAH
         selectedCity = city
         suppressSpinnerCallbacks = true
         binding.citySpinner.setSelection(if (city == City.JEDDAH) 0 else 1, false)
@@ -486,6 +781,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         syncPanelControls(snapshot)
+        maybePromptForUpdate()
     }
 
     private fun renderStatus(snapshot: MonitorSnapshot) {
@@ -1002,7 +1298,12 @@ class MainActivity : AppCompatActivity() {
     private fun uiPrefs() = getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
 
     companion object {
+        private const val MAX_OFFLINE_FILE_CHARS = 5 * 1024 * 1024
+        private const val ERROR_TOO_LARGE = "too_large"
+        private const val ERROR_READ_FAILED = "read_failed"
+
         private const val CLOCK_TICK_MS = 1_000L
+        private const val MOVING_SPEED_KMH = 5f
         private const val UI_PREFS_NAME = "akeed_speed_ui"
         private const val KEY_ASKED_LOCATION = "asked_location"
         private const val IDLE_DRIFT_DP = 6f

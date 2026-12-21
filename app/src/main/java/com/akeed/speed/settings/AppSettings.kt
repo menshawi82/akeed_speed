@@ -10,7 +10,8 @@ data class AppSettings(
     val autoStartOnBoot: Boolean = DEFAULT_AUTO_START_ON_BOOT,
     val overlayEnabled: Boolean = DEFAULT_OVERLAY_ENABLED,
     val idleClockEnabled: Boolean = DEFAULT_IDLE_CLOCK_ENABLED,
-    val offlineMode: Boolean = DEFAULT_OFFLINE_MODE
+    val offlineMode: Boolean = DEFAULT_OFFLINE_MODE,
+    val tomtomApiKey: String = DEFAULT_TOMTOM_API_KEY
 ) {
     companion object {
         const val DEFAULT_CALIBRATION_PERCENT = 0
@@ -26,6 +27,7 @@ data class AppSettings(
         const val DEFAULT_OVERLAY_ENABLED = false
         const val DEFAULT_IDLE_CLOCK_ENABLED = true
         const val DEFAULT_OFFLINE_MODE = false
+        const val DEFAULT_TOMTOM_API_KEY = ""
 
         fun sanitizeCalibrationPercent(value: Int): Int =
             value.coerceIn(MIN_CALIBRATION_PERCENT, MAX_CALIBRATION_PERCENT)

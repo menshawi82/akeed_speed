@@ -11,6 +11,10 @@ val localProperties = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 val tomtomApiKey: String = localProperties.getProperty("TOMTOM_API_KEY")?.trim().orEmpty()
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore/keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
 
 android {
     namespace = "com.akeed.speed"
@@ -21,8 +25,8 @@ android {
         applicationId = "com.akeed.speed"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.0.2"
 
         buildConfigField(
             "String",
@@ -31,8 +35,21 @@ android {
         )
     }
 
+    signingConfigs {
+        create("release") {
+            val propertiesFile = rootProject.file("keystore/keystore.properties")
+            if (propertiesFile.exists()) {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

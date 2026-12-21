@@ -29,6 +29,7 @@ import com.akeed.speed.audio.AlertSoundPlayer
 import com.akeed.speed.data.City
 import com.akeed.speed.data.GeoPoint
 import com.akeed.speed.data.LocalSpeedLimitRepository
+import com.akeed.speed.data.OfflineZoneStore
 import com.akeed.speed.data.SpeedLimitProvider
 import com.akeed.speed.data.SpeedLimitResult
 import com.akeed.speed.data.SpeedZone
@@ -59,10 +60,10 @@ class SpeedMonitorService : Service() {
     private val notificationManager: NotificationManager by lazy {
         getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     }
-    private val repository: LocalSpeedLimitRepository by lazy { LocalSpeedLimitRepository() }
-    private val liveProvider: SpeedLimitProvider? = BuildConfig.TOMTOM_API_KEY
-        .takeIf { it.isNotBlank() }
-        ?.let { TomTomSpeedLimitProvider(it) }
+    private val offlineZoneStore by lazy { OfflineZoneStore(this) }
+    private var repository: LocalSpeedLimitRepository = LocalSpeedLimitRepository()
+    private var liveProvider: SpeedLimitProvider? = null
+    private var liveProviderKey: String? = null
     private val lookupExecutor = Executors.newSingleThreadExecutor()
     private val locationManager: LocationManager by lazy {
         getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -134,6 +135,8 @@ class SpeedMonitorService : Service() {
         settings = settingsRepository.current()
         alertConfig = AlertConfig(toleranceKmh = settings.toleranceKmh)
         alertEngine = AlertEngine(alertConfig)
+        updateLiveProvider()
+        repository = LocalSpeedLimitRepository(offlineZoneStore.loadZones())
         settingsRepository.registerListener(settingsListener)
         createNotificationChannel()
         handler.post(ticker)
@@ -152,6 +155,10 @@ class SpeedMonitorService : Service() {
 
             ACTION_SET_DEMO_ZONE -> {
                 setDemoZone(intent.getStringExtra(EXTRA_ZONE_ID))
+            }
+
+            ACTION_RELOAD_OFFLINE_DATA -> {
+                reloadOfflineZones()
             }
 
             ACTION_REFRESH, ACTION_START, null -> {
@@ -187,7 +194,7 @@ class SpeedMonitorService : Service() {
                 speedKmh = demoSpeedKmh.toFloat(),
                 limitKmh = zone?.limitKmh,
                 streetName = zone?.nameAr,
-                cityName = zone?.city?.let(::cityDisplayName),
+                cityName = zone?.let(::cityDisplayName),
                 zoneId = zone?.id,
                 isDemo = true,
                 gpsStateForSnapshot = GpsState.DEMO,
@@ -210,29 +217,43 @@ class SpeedMonitorService : Service() {
             null
         }
 
-        if (liveProvider != null) {
+        val zone = if (hasFreshFix) currentGpsZone else null
+        if (liveProvider != null && !settings.offlineMode) {
             val live = if (hasFreshFix) liveResult else null
-            evaluateAndPublish(
-                nowElapsedMs = nowElapsedMs,
-                speedKmh = speedKmh,
-                limitKmh = live?.limitKmh,
-                streetName = live?.roadName,
-                cityName = live?.municipality,
-                zoneId = null,
-                isDemo = false,
-                gpsStateForSnapshot = gpsState,
-                accuracyMeters = accuracyMeters
-            )
+            if (live?.limitKmh == null && zone != null) {
+                evaluateAndPublish(
+                    nowElapsedMs = nowElapsedMs,
+                    speedKmh = speedKmh,
+                    limitKmh = zone.limitKmh,
+                    streetName = zone.nameAr,
+                    cityName = cityDisplayName(zone),
+                    zoneId = zone.id,
+                    isDemo = false,
+                    gpsStateForSnapshot = gpsState,
+                    accuracyMeters = accuracyMeters
+                )
+            } else {
+                evaluateAndPublish(
+                    nowElapsedMs = nowElapsedMs,
+                    speedKmh = speedKmh,
+                    limitKmh = live?.limitKmh,
+                    streetName = live?.roadName,
+                    cityName = live?.municipality,
+                    zoneId = null,
+                    isDemo = false,
+                    gpsStateForSnapshot = gpsState,
+                    accuracyMeters = accuracyMeters
+                )
+            }
             return
         }
 
-        val zone = if (hasFreshFix) currentGpsZone else null
         evaluateAndPublish(
             nowElapsedMs = nowElapsedMs,
             speedKmh = speedKmh,
             limitKmh = zone?.limitKmh,
             streetName = zone?.nameAr,
-            cityName = zone?.city?.let(::cityDisplayName),
+            cityName = zone?.let(::cityDisplayName),
             zoneId = zone?.id,
             isDemo = false,
             gpsStateForSnapshot = gpsState,
@@ -292,7 +313,7 @@ class SpeedMonitorService : Service() {
                 overByKmh = evaluation.overByKmh,
                 isIdle = isIdle,
                 toleranceKmh = alertConfig.toleranceKmh,
-                usingLiveProvider = !isDemo && liveProvider != null
+                usingLiveProvider = !isDemo && liveProvider != null && !settings.offlineMode
             )
         )
         updateForegroundNotification(speedKmh, limitKmh)
@@ -385,14 +406,20 @@ class SpeedMonitorService : Service() {
         return zone
     }
 
-    private fun cityDisplayName(city: City): String = when (city) {
-        City.JEDDAH -> getString(R.string.city_jeddah)
-        City.MAKKAH -> getString(R.string.city_makkah)
+    private fun cityDisplayName(zone: SpeedZone): String {
+        zone.cityNameAr?.takeIf { it.isNotBlank() }?.let { return it }
+        return when (zone.city) {
+            City.JEDDAH -> getString(R.string.city_jeddah)
+            City.MAKKAH -> getString(R.string.city_makkah)
+            City.OTHER -> zone.nameAr
+        }
     }
 
     private fun applySettings(newSettings: AppSettings) {
         if (newSettings == settings) return
         val toleranceChanged = newSettings.toleranceKmh != settings.toleranceKmh
+        val offlineChanged = newSettings.offlineMode != settings.offlineMode
+        val keyChanged = newSettings.tomtomApiKey != settings.tomtomApiKey
         settings = newSettings
         if (toleranceChanged) {
             alertConfig = AlertConfig(toleranceKmh = newSettings.toleranceKmh)
@@ -400,6 +427,34 @@ class SpeedMonitorService : Service() {
             lastAlertActive = false
             soundPlayer.stop()
         }
+        val providerChanged = keyChanged && updateLiveProvider()
+        if (offlineChanged || providerChanged) {
+            resetLiveLookup()
+            if (!settings.offlineMode && !demoEnabled) {
+                lastLocation?.let { location ->
+                    requestLiveLookupIfNeeded(location, null, 0L, SystemClock.elapsedRealtime())
+                }
+            }
+        }
+        tick()
+    }
+
+    private fun updateLiveProvider(): Boolean {
+        val storedKey = settings.tomtomApiKey.trim()
+        val effectiveKey = storedKey.ifBlank { BuildConfig.TOMTOM_API_KEY.trim() }
+        if (liveProviderKey == effectiveKey) return false
+        liveProviderKey = effectiveKey
+        liveProvider = effectiveKey.takeIf { it.isNotBlank() }
+            ?.let { TomTomSpeedLimitProvider(it) }
+        return true
+    }
+
+    private fun reloadOfflineZones() {
+        repository = LocalSpeedLimitRepository(offlineZoneStore.loadZones())
+        lastLocation?.let { location ->
+            currentGpsZone = repository.findZone(location.latitude, location.longitude)
+        }
+        resetLiveLookup()
         tick()
     }
 
@@ -541,10 +596,9 @@ class SpeedMonitorService : Service() {
         lastAccuracyMeters = if (location.hasAccuracy()) location.accuracy else null
         lastSpeedKmh = speedKmh?.coerceAtLeast(0f)
         lastFixElapsedMs = nowElapsedMs
-        if (liveProvider != null) {
+        currentGpsZone = repository.findZone(location.latitude, location.longitude)
+        if (liveProvider != null && !settings.offlineMode) {
             requestLiveLookupIfNeeded(location, previousLocation, previousFixElapsedMs, nowElapsedMs)
-        } else {
-            currentGpsZone = repository.findZone(location.latitude, location.longitude)
         }
         gpsState = GpsState.ACTIVE
     }
@@ -556,6 +610,7 @@ class SpeedMonitorService : Service() {
         nowElapsedMs: Long
     ) {
         val provider = liveProvider ?: return
+        if (settings.offlineMode) return
         if (liveLookupInFlight) return
         if (lastLookupRequestElapsedMs > 0L &&
             nowElapsedMs - lastLookupRequestElapsedMs < LOOKUP_MIN_INTERVAL_MS
@@ -760,6 +815,7 @@ class SpeedMonitorService : Service() {
         const val ACTION_SET_DEMO_SPEED = "com.akeed.speed.action.SET_DEMO_SPEED"
         const val ACTION_SET_DEMO_ZONE = "com.akeed.speed.action.SET_DEMO_ZONE"
         const val ACTION_REFRESH = "com.akeed.speed.action.REFRESH"
+        const val ACTION_RELOAD_OFFLINE_DATA = "com.akeed.speed.action.RELOAD_OFFLINE_DATA"
 
         private const val EXTRA_ENABLED = "enabled"
         private const val EXTRA_SPEED = "speed"
@@ -798,6 +854,13 @@ class SpeedMonitorService : Service() {
 
         fun refresh(context: Context) {
             send(context, Intent(context, SpeedMonitorService::class.java).setAction(ACTION_REFRESH))
+        }
+
+        fun reloadOfflineData(context: Context) {
+            send(
+                context,
+                Intent(context, SpeedMonitorService::class.java).setAction(ACTION_RELOAD_OFFLINE_DATA)
+            )
         }
 
         private fun send(context: Context, intent: Intent) {

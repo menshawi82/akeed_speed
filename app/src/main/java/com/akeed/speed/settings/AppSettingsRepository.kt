@@ -25,7 +25,10 @@ class AppSettingsRepository(context: Context) {
         autoStartOnBoot = prefs.getBoolean(KEY_AUTO_START_ON_BOOT, AppSettings.DEFAULT_AUTO_START_ON_BOOT),
         overlayEnabled = prefs.getBoolean(KEY_OVERLAY_ENABLED, AppSettings.DEFAULT_OVERLAY_ENABLED),
         idleClockEnabled = prefs.getBoolean(KEY_IDLE_CLOCK_ENABLED, AppSettings.DEFAULT_IDLE_CLOCK_ENABLED),
-        offlineMode = prefs.getBoolean(KEY_OFFLINE_MODE, AppSettings.DEFAULT_OFFLINE_MODE)
+        offlineMode = prefs.getBoolean(KEY_OFFLINE_MODE, AppSettings.DEFAULT_OFFLINE_MODE),
+        tomtomApiKey = prefs.getString(KEY_TOMTOM_API_KEY, AppSettings.DEFAULT_TOMTOM_API_KEY)
+            ?.trim()
+            .orEmpty()
     )
 
     fun setCalibrationPercent(value: Int) {
@@ -76,6 +79,12 @@ class AppSettingsRepository(context: Context) {
             .apply()
     }
 
+    fun setTomTomApiKey(value: String) {
+        prefs.edit()
+            .putString(KEY_TOMTOM_API_KEY, value.trim())
+            .apply()
+    }
+
     fun registerListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
     }
@@ -94,5 +103,6 @@ class AppSettingsRepository(context: Context) {
         private const val KEY_OVERLAY_ENABLED = "overlay_enabled"
         private const val KEY_IDLE_CLOCK_ENABLED = "idle_clock_enabled"
         private const val KEY_OFFLINE_MODE = "offline_mode"
+        private const val KEY_TOMTOM_API_KEY = "tomtom_api_key"
     }
 }
