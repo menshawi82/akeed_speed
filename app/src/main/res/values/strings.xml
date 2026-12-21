@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Akeed Speed</string>
+
+    <string name="current_speed">السرعة الحالية</string>
+    <string name="speed_meta_separator">•</string>
+    <string name="speed_unit">كم/س</string>
+    <string name="speed_placeholder">--</string>
+    <string name="street_limit_label">حد السرعة للشارع</string>
+    <string name="street_unknown">لم يتم التعرف على الشارع</string>
+    <string name="street_not_available">حد الشارع غير متوفر</string>
+    <string name="city_unknown">خارج نطاق البيانات المحلية</string>
+
+    <string name="idle_mode">وضع الانتظار</string>
+    <string name="idle_hint">المس الشاشة للعودة إلى العداد</string>
+    <string name="clock_period_am">ص</string>
+    <string name="clock_period_pm">م</string>
+
+    <string name="alert_overspeed_title">تجاوزت حد السرعة</string>
+    <string name="alert_detail">السرعة %1$d كم/س • الحد %2$d كم/س • الزيادة %3$d كم/س</string>
+    <string name="alert_slow_down">خفف السرعة</string>
+
+    <string name="footer_source_demo">بيانات حدود محلية تجريبية</string>
+    <string name="footer_tolerance">هامش التنبيه %1$d كم/س</string>
+    <string name="footer_gps_searching">جارٍ تحديد الموقع عبر GPS</string>
+    <string name="footer_gps_active">GPS مباشر • بيانات محلية تجريبية</string>
+    <string name="footer_gps_live">GPS مباشر • حدود الطرق الحية</string>
+    <string name="source_demo_badge">بيانات تجريبية</string>
+    <string name="source_gps_local_badge">بيانات محلية تجريبية</string>
+    <string name="source_live_badge">بيانات TomTom</string>
+    <string name="city_unknown_live">لم يتم التعرف على المدينة</string>
+
+    <string name="status_demo">وضع التجربة</string>
+    <string name="status_gps">GPS مباشر</string>
+    <string name="status_gps_connected">GPS متصل</string>
+    <string name="status_gps_searching">جاري تحديد الموقع</string>
+    <string name="status_permission">إذن الموقع مطلوب</string>
+    <string name="status_gps_disabled">الموقع غير مفعل</string>
+
+    <string name="limit_card_title">حد السرعة المسموح</string>
+    <string name="clock_card_title">الوقت المحلي</string>
+    <string name="limit_sign_unavailable">غير متوفر</string>
+    <string name="accuracy_title">دقة الموقع</string>
+    <string name="accuracy_value">± %1$d متر</string>
+    <string name="accuracy_unavailable">--</string>
+    <string name="accuracy_demo">وضع التجربة</string>
+    <string name="accuracy_searching">بانتظار إشارة GPS</string>
+    <string name="accuracy_permission">إذن الموقع مطلوب</string>
+    <string name="accuracy_disabled">الموقع غير مفعل</string>
+    <string name="accuracy_no_fix">الدقة غير متاحة</string>
+    <string name="road_status_title">حالة الطريق</string>
+    <string name="road_status_demo">طريق تجريبي</string>
+    <string name="road_status_known">طريق معروف</string>
+    <string name="road_status_unknown_limit">حد الطريق غير متوفر</string>
+    <string name="road_status_searching">بانتظار تحديد الموقع</string>
+    <string name="road_status_permission">إذن الموقع مطلوب</string>
+    <string name="road_status_disabled">الموقع غير مفعل</string>
+    <string name="alert_subtitle">خفّف سرعتك للعودة إلى الحد المسموح</string>
+    <string name="alert_approach_title">اقتربت من الحد المسموح</string>
+    <string name="alert_approach_subtitle">يرجى تخفيف السرعة للبقاء ضمن الحد المسموح</string>
+    <string name="alert_delta_value">+%1$d</string>
+    <string name="cd_app_logo">شعار Akeed Speed</string>
+
+    <string name="cd_open_panel">فتح الإعدادات</string>
+    <string name="cd_close_panel">إغلاق الإعدادات</string>
+    <string name="cd_limit_sign">حد السرعة للشارع</string>
+    <string name="cd_clock_theme_hint">تغيير تصميم الساعة</string>
+
+    <string name="panel_title">الإعدادات</string>
+    <string name="panel_subtitle">التنبيه وعرض السرعة وإعدادات التجربة</string>
+    <string name="settings_section_alert">التنبيه والعرض</string>
+    <string name="settings_section_demo">وضع التجربة</string>
+    <string name="settings_tolerance_label">هامش التنبيه الصوتي</string>
+    <string name="settings_tolerance_value">%1$d كم/س</string>
+    <string name="settings_calibration_label">معايرة عرض السرعة</string>
+    <string name="settings_calibration_note">تُضاف النسبة إلى سرعة GPS وتُطبّق على العرض والتنبيه معًا. عداد السيارة يقرأ عادة أعلى من السرعة الحقيقية.</string>
+    <string name="settings_section_appearance">المظهر</string>
+    <string name="settings_section_background">التشغيل في الخلفية</string>
+    <string name="switch_auto_start">التشغيل التلقائي عند إقلاع الشاشة</string>
+    <string name="switch_overlay">الوضع العائم فوق خرائط جوجل</string>
+    <string name="switch_idle_clock">ساعة شاشة التوقف</string>
+    <string name="settings_overlay_note">يظهر شريط عائم بالسرعة وحد الطريق ويتحول للأحمر عند التجاوز، ويختفي عندما يكون التطبيق أمامك. يتطلب إذن الظهور فوق التطبيقات الأخرى.</string>
+    <string name="settings_gauge_label">تصميم العداد</string>
+    <string name="settings_clock_label">تصميم الساعة</string>
+    <string name="gauge_style_classic">كلاسيكي</string>
+    <string name="gauge_style_minimal">مبسط</string>
+    <string name="gauge_style_sport">رياضي</string>
+    <string name="gauge_style_modern">عصري</string>
+    <string name="clock_theme_classic">رقمي كلاسيكي</string>
+    <string name="clock_theme_neon">رقمي نيون</string>
+    <string name="clock_theme_analog">تناظري</string>
+    <string name="switch_demo">محاكاة السرعة والطريق</string>
+    <string name="demo_speed_label">السرعة التجريبية</string>
+    <string name="demo_speed_value">%1$d كم/س</string>
+    <string name="demo_zone_label">اختر طريقًا تجريبيًا</string>
+    <string name="demo_city_label">المدينة</string>
+    <string name="demo_road_label">الطريق</string>
+    <string name="panel_note">الحدود المعروضة تقريبية لأغراض التجربة وليست حدودًا رسمية، وستُستبدل بمزود الخرائط لاحقًا.</string>
+    <string name="city_jeddah">جدة</string>
+    <string name="city_makkah">مكة المكرمة</string>
+
+    <string name="permission_title">يلزم إذن الموقع</string>
+    <string name="permission_message">للانتقال إلى وضع GPS المباشر، اسمح للتطبيق بالوصول إلى الموقع.</string>
+    <string name="permission_allow">السماح بالموقع</string>
+    <string name="permission_open_settings">فتح إعدادات التطبيق</string>
+    <string name="permission_back_demo">العودة إلى وضع التجربة</string>
+    <string name="gps_disabled_title">خدمة الموقع غير مفعلة</string>
+    <string name="gps_disabled_message">فعّل خدمة الموقع من إعدادات الشاشة ثم ارجع إلى التطبيق.</string>
+    <string name="gps_open_settings">فتح إعدادات الموقع</string>
+    <string name="gps_searching_hint">جارٍ تحديد الموقع عبر GPS</string>
+    <string name="gps_waiting_hint">بانتظار إشارة GPS</string>
+
+    <string name="notification_channel_name">مراقبة السرعة</string>
+    <string name="notification_channel_alert_name">تنبيه تجاوز السرعة</string>
+    <string name="notification_title">Akeed Speed يعمل</string>
+    <string name="notification_text">مراقبة السرعة نشطة</string>
+    <string name="notification_text_speed">%1$d كم/س • الحد %2$s</string>
+    <string name="notification_limit_unknown">--</string>
+</resources>

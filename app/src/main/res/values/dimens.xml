@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="screen_horizontal_padding">14dp</dimen>
+    <dimen name="main_padding_top">8dp</dimen>
+    <dimen name="main_padding_bottom">8dp</dimen>
+    <dimen name="header_height">46dp</dimen>
+    <dimen name="content_margin_top">6dp</dimen>
+    <dimen name="column_gap">8dp</dimen>
+    <dimen name="card_padding">10dp</dimen>
+    <dimen name="card_gap">8dp</dimen>
+
+    <dimen name="brand_text_size">18sp</dimen>
+    <dimen name="brand_mark_width">24dp</dimen>
+    <dimen name="brand_mark_height">17dp</dimen>
+    <dimen name="status_chip_height">32dp</dimen>
+    <dimen name="status_chip_text_size">12sp</dimen>
+    <dimen name="status_icon_size">15dp</dimen>
+    <dimen name="status_bars_width">20dp</dimen>
+    <dimen name="status_bars_height">14dp</dimen>
+    <dimen name="settings_button_text_size">12sp</dimen>
+    <dimen name="settings_icon_size">15dp</dimen>
+
+    <dimen name="card_title_size">11sp</dimen>
+    <dimen name="card_value_size">17sp</dimen>
+    <dimen name="card_detail_size">10sp</dimen>
+    <dimen name="card_icon_size">30dp</dimen>
+    <dimen name="pin_icon_size">18dp</dimen>
+    <dimen name="clock_title_size">11sp</dimen>
+    <dimen name="clock_title_icon_size">15dp</dimen>
+
+    <dimen name="limit_card_title_size">14sp</dimen>
+    <dimen name="limit_title_icon_size">16dp</dimen>
+    <dimen name="limit_sign_size">104dp</dimen>
+    <dimen name="limit_sign_margin_top">6dp</dimen>
+    <dimen name="limit_unit_size">11sp</dimen>
+    <dimen name="limit_divider_height">58dp</dimen>
+    <dimen name="limit_divider_margin">6dp</dimen>
+    <dimen name="street_text_size">16sp</dimen>
+    <dimen name="street_text_margin_top">8dp</dimen>
+    <dimen name="city_text_size">11sp</dimen>
+    <dimen name="side_column_width">220dp</dimen>
+    <dimen name="clock_theme_hint_size">22dp</dimen>
+    <dimen name="idle_chip_margin">16dp</dimen>
+    <dimen name="idle_hint_margin">16dp</dimen>
+
+    <dimen name="speed_value_width">204dp</dimen>
+    <dimen name="speed_value_height">116dp</dimen>
+    <dimen name="speed_auto_min">48sp</dimen>
+    <dimen name="speed_auto_max">122sp</dimen>
+    <dimen name="speed_label_size">12sp</dimen>
+    <dimen name="speed_stack_margin_top">8dp</dimen>
+    <dimen name="speed_unit_text_size">17sp</dimen>
+    <dimen name="speed_unit_offset">-26dp</dimen>
+    <dimen name="source_text_size">12sp</dimen>
+
+    <dimen name="footer_height">68dp</dimen>
+    <dimen name="footer_inset">10dp</dimen>
+    <dimen name="alert_title_size">19sp</dimen>
+    <dimen name="alert_subtitle_size">12sp</dimen>
+    <dimen name="alert_delta_size">21sp</dimen>
+    <dimen name="alert_delta_unit_size">12sp</dimen>
+    <dimen name="alert_icon_size">28dp</dimen>
+    <dimen name="alert_horizontal_padding">14dp</dimen>
+    <dimen name="alert_corner_radius">14dp</dimen>
+
+    <dimen name="panel_margin_top">64dp</dimen>
+    <dimen name="panel_margin_bottom">72dp</dimen>
+</resources>
