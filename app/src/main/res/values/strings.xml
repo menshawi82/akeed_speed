@@ -67,7 +67,7 @@
     <string name="api_key_status_saved">المفتاح محفوظ في الإعدادات ويُستخدم حاليًا</string>
     <string name="api_key_status_missing">لم يُضف مفتاح: تعمل حدود الطرق من البيانات المحلية فقط</string>
     <string name="settings_section_offline">البيانات دون إنترنت</string>
-    <string name="switch_offline_mode">وضع دون إنترنت (بيانات الطرق المحلية فقط)</string>
+    <string name="switch_offline_mode">استخدام البيانات المحلية فقط (إيقاف TomTom)</string>
     <string name="offline_data_status">طرق مستوردة من إصدار سابق: %1$d</string>
     <string name="offline_clear_button">حذف المستورد</string>
     <string name="settings_offline_note">بيانات طرق السعودية مضمّنة في التطبيق وتعمل دون إنترنت، وتُستخدم تلقائيًا عند تعذّر الاتصال. الطرق التي لا يُعرف حدها تظهر دون حد ودون تنبيه.</string>
