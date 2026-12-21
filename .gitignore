@@ -14,3 +14,4 @@
 *.ap_
 *.dex
 /keystore/
+/app/src/main/assets/speed_pack.akp

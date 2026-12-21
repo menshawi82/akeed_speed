@@ -23,6 +23,14 @@ if (-not (Test-Path (Join-Path $root 'keystore/keystore.properties'))) {
     throw 'Release keystore is missing: updates must be signed with keystore/akeed-speed-release.jks'
 }
 
+$speedPackAsset = Join-Path $root 'app/src/main/assets/speed_pack.akp'
+if (-not (Test-Path $speedPackAsset)) {
+    Write-Host 'Speed pack asset missing: fetching the published one...'
+    New-Item -ItemType Directory -Force (Split-Path $speedPackAsset) | Out-Null
+    gh release download speed-pack --repo $repo --pattern 'speed_pack.bin.gz' --output $speedPackAsset --clobber
+    if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the speed pack. Run scripts/update-speed-pack.ps1 first.' }
+}
+
 if (-not $SkipBuild) {
     & (Join-Path $root 'gradlew.bat') ':app:testDebugUnitTest' ':app:assembleRelease' '--console=plain'
     if ($LASTEXITCODE -ne 0) { throw 'Gradle build failed' }

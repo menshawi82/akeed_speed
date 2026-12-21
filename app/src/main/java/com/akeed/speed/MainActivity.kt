@@ -46,6 +46,7 @@ import com.akeed.speed.settings.AppSettingsRepository
 import com.akeed.speed.ui.ClockView
 import com.akeed.speed.ui.SpeedGaugeView
 import com.akeed.speed.update.AppUpdater
+import com.akeed.speed.update.SpeedPackUpdater
 import com.akeed.speed.update.UpdateManifest
 import java.io.File
 import java.text.SimpleDateFormat
@@ -80,6 +81,8 @@ class MainActivity : AppCompatActivity() {
     private var updateBusy = false
     private var pendingInstallApk: File? = null
     private var updateDialog: AlertDialog? = null
+    private val speedPackUpdater by lazy { SpeedPackUpdater(this) }
+    private var speedPackBusy = false
 
     private val stateListener: (MonitorSnapshot) -> Unit = { snapshot ->
         latestSnapshot = snapshot
@@ -129,11 +132,13 @@ class MainActivity : AppCompatActivity() {
         SpeedMonitorService.start(this)
         appUpdater.deleteInstalledDownloads()
         if (appUpdater.isAutoCheckDue()) checkForUpdate(userInitiated = false)
+        if (speedPackUpdater.isAutoCheckDue()) updateSpeedPack(userInitiated = false)
     }
 
     override fun onDestroy() {
         updateDialog?.dismiss()
         appUpdater.shutdown()
+        speedPackUpdater.shutdown()
         super.onDestroy()
     }
 
@@ -277,7 +282,46 @@ class MainActivity : AppCompatActivity() {
             }
         }
         binding.clearOfflineDataButton.setOnClickListener { confirmClearOfflineData() }
+        binding.updateSpeedPackButton.setOnClickListener { updateSpeedPack(userInitiated = true) }
         renderOfflineDataStatus()
+        renderSpeedPackStatus()
+    }
+
+    private fun renderSpeedPackStatus() {
+        speedPackUpdater.installedVersion { version ->
+            if (isDestroyed) return@installedVersion
+            binding.speedPackStatus.text = if (version > 0) {
+                getString(R.string.speed_pack_status, formatPackVersion(version))
+            } else {
+                getString(R.string.speed_pack_status_missing)
+            }
+        }
+        binding.updateSpeedPackButton.isEnabled = !speedPackBusy
+        binding.updateSpeedPackButton.alpha = if (speedPackBusy) 0.45f else 1f
+    }
+
+    private fun formatPackVersion(version: Int): String =
+        "%04d-%02d-%02d".format(Locale.US, version / 10000, version / 100 % 100, version % 100)
+
+    private fun updateSpeedPack(userInitiated: Boolean) {
+        if (speedPackBusy) return
+        speedPackBusy = true
+        renderSpeedPackStatus()
+        if (userInitiated) Toast.makeText(this, R.string.speed_pack_updating, Toast.LENGTH_SHORT).show()
+        speedPackUpdater.checkAndUpdate { result ->
+            if (isDestroyed) return@checkAndUpdate
+            speedPackBusy = false
+            if (result is SpeedPackUpdater.Result.Updated) SpeedMonitorService.reloadOfflineData(this)
+            renderSpeedPackStatus()
+            val messageRes = when (result) {
+                is SpeedPackUpdater.Result.Updated -> R.string.speed_pack_updated
+                SpeedPackUpdater.Result.UpToDate -> R.string.speed_pack_up_to_date
+                SpeedPackUpdater.Result.Failed -> R.string.speed_pack_update_failed
+            }
+            if (userInitiated || result is SpeedPackUpdater.Result.Updated) {
+                Toast.makeText(this, messageRes, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun renderOfflineDataStatus() {
@@ -879,7 +923,7 @@ class MainActivity : AppCompatActivity() {
         val city = snapshot.cityName
         if (street != null || city != null) {
             binding.streetNameText.text = street ?: getString(R.string.street_unknown)
-            binding.cityText.text = city ?: getString(R.string.city_unknown_live)
+            binding.cityText.text = city.orEmpty()
         } else {
             when {
                 snapshot.demoEnabled -> {

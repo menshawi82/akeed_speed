@@ -9,9 +9,6 @@ import android.os.Looper
 import androidx.core.content.FileProvider
 import com.akeed.speed.BuildConfig
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 class AppUpdater(context: Context) {
@@ -38,7 +35,7 @@ class AppUpdater(context: Context) {
 
     fun checkForUpdate(onResult: (CheckResult) -> Unit) {
         executor.execute {
-            val body = runCatching { readText(MANIFEST_URL) }.getOrNull()
+            val body = runCatching { HttpFiles.readText(MANIFEST_URL, MAX_MANIFEST_CHARS) }.getOrNull()
             val manifest = body?.let { UpdateManifest.parse(it) }
             val result = when {
                 manifest == null -> CheckResult.Failed
@@ -60,11 +57,13 @@ class AppUpdater(context: Context) {
         executor.execute {
             val target = apkFileFor(manifest.versionCode)
             val ok = runCatching {
-                if (target.exists() && sha256Of(target) == manifest.sha256) return@runCatching true
+                if (target.exists() && HttpFiles.sha256Of(target) == manifest.sha256) return@runCatching true
                 updatesDir.mkdirs()
                 val partial = File(updatesDir, target.name + ".part")
-                downloadTo(manifest.apkUrl, partial) { percent -> mainHandler.post { onProgress(percent) } }
-                if (sha256Of(partial) != manifest.sha256) {
+                HttpFiles.downloadTo(manifest.apkUrl, partial, MAX_APK_BYTES) { percent ->
+                    mainHandler.post { onProgress(percent) }
+                }
+                if (HttpFiles.sha256Of(partial) != manifest.sha256) {
                     partial.delete()
                     return@runCatching false
                 }
@@ -106,80 +105,6 @@ class AppUpdater(context: Context) {
 
     private fun apkFileFor(versionCode: Int) = File(updatesDir, "$APK_PREFIX$versionCode.apk")
 
-    private fun openConnection(url: String): HttpURLConnection =
-        (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            instanceFollowRedirects = true
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
-            setRequestProperty("User-Agent", "AkeedSpeed/${BuildConfig.VERSION_NAME}")
-        }
-
-    private fun readText(url: String): String? {
-        val connection = openConnection(url)
-        return try {
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
-            connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
-                val builder = StringBuilder()
-                val buffer = CharArray(4096)
-                while (true) {
-                    val read = reader.read(buffer)
-                    if (read < 0) break
-                    builder.append(buffer, 0, read)
-                    if (builder.length > MAX_MANIFEST_CHARS) return null
-                }
-                builder.toString()
-            }
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun downloadTo(url: String, target: File, onProgress: (Int) -> Unit) {
-        val connection = openConnection(url)
-        try {
-            check(connection.responseCode == HttpURLConnection.HTTP_OK)
-            val total = connection.contentLengthLong
-            check(total <= MAX_APK_BYTES)
-            connection.inputStream.use { input ->
-                target.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var written = 0L
-                    var lastPercent = -1
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                        written += read
-                        check(written <= MAX_APK_BYTES)
-                        if (total > 0) {
-                            val percent = (written * 100 / total).toInt()
-                            if (percent != lastPercent) {
-                                lastPercent = percent
-                                onProgress(percent)
-                            }
-                        }
-                    }
-                }
-            }
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun sha256Of(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
-
     companion object {
         private const val MANIFEST_URL =
             "https://github.com/menshawi82/akeed_speed/releases/latest/download/version.json"
@@ -189,8 +114,6 @@ class AppUpdater(context: Context) {
         private const val UPDATES_DIR = "updates"
         private const val APK_PREFIX = "AkeedSpeed-"
         private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
-        private const val CONNECT_TIMEOUT_MS = 8_000
-        private const val READ_TIMEOUT_MS = 20_000
         private const val MAX_MANIFEST_CHARS = 16 * 1024
         private const val MAX_APK_BYTES = 100L * 1024 * 1024
     }

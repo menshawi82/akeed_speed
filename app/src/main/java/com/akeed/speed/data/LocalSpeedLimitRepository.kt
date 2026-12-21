@@ -8,9 +8,10 @@ class LocalSpeedLimitRepository(extraZones: List<SpeedZone> = emptyList()) {
         val extraIds = extraZones.mapTo(HashSet()) { it.id }
         buildZones().filterNot { it.id in extraIds } + extraZones
     }
+    private val importedZones: List<SpeedZone> = extraZones
     private val zonesById: Map<String, SpeedZone> = zones.associateBy { it.id }
 
-    fun findZone(latitude: Double, longitude: Double): SpeedZone? {
+    fun findZone(latitude: Double, longitude: Double, importedOnly: Boolean = false): SpeedZone? {
         if (!latitude.isFinite() || !longitude.isFinite()) return null
         val point = GeoPoint(latitude, longitude)
 
@@ -19,7 +20,7 @@ class LocalSpeedLimitRepository(extraZones: List<SpeedZone> = emptyList()) {
         var secondBest: SpeedZone? = null
         var secondDistance = Double.MAX_VALUE
 
-        for (zone in zones) {
+        for (zone in if (importedOnly) importedZones else zones) {
             val distance = GeoUtils.distanceToPathMeters(point, zone.path)
             if (distance <= zone.corridorMeters && distance < bestDistance) {
                 secondBest = best

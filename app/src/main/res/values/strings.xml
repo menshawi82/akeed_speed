@@ -82,7 +82,15 @@
     <string name="offline_data_status">الطرق المضمّنة: %1$d • المستوردة: %2$d</string>
     <string name="offline_import_button">استيراد ملف بيانات</string>
     <string name="offline_clear_button">حذف المستورد</string>
-    <string name="settings_offline_note">ملف JSON يحتوي على قائمة zones، ولكل طريق id و name و limit و city و corridorMeters و path بنقاط [خط العرض, خط الطول]. اختر الملف من ذاكرة الشاشة أو USB ليُحفظ داخل التطبيق ويعمل دون إنترنت مع الطرق المضمّنة، ويُستخدم تلقائيًا عند تعذّر الاتصال.</string>
+    <string name="settings_offline_note">بيانات طرق السعودية مضمّنة في التطبيق وتعمل دون إنترنت، وتُستخدم تلقائيًا عند تعذّر الاتصال. الطرق التي لا يُعرف حدها تظهر دون حد ودون تنبيه. يمكن أيضًا استيراد ملف JSON يحتوي على قائمة zones، ولكل طريق id و name و limit و city و corridorMeters و path بنقاط [خط العرض, خط الطول]، وتكون له الأولوية على البيانات المضمّنة.</string>
+    <string name="speed_pack_status">بيانات الطرق: إصدار %1$s</string>
+    <string name="speed_pack_status_missing">بيانات الطرق غير متوفرة: اضغط «تحديث بيانات الطرق» عند الاتصال</string>
+    <string name="speed_pack_update_button">تحديث بيانات الطرق</string>
+    <string name="speed_pack_updating">جارٍ التحقق من بيانات الطرق…</string>
+    <string name="speed_pack_updated">تم تحديث بيانات الطرق</string>
+    <string name="speed_pack_up_to_date">بيانات الطرق محدّثة</string>
+    <string name="speed_pack_update_failed">تعذّر تحديث بيانات الطرق، تحقق من الاتصال</string>
+    <string name="speed_pack_attribution">مصدر حدود السرعة: © مساهمو OpenStreetMap (ODbL)</string>
     <string name="offline_import_success">تم استيراد %1$d طريق وحفظه داخل التطبيق</string>
     <string name="offline_import_partial">تم استيراد %1$d طريق وتجاهل %2$d عنصر غير صالح</string>
     <string name="offline_import_invalid">لم يُستورد أي طريق: تأكد من صيغة الملف</string>

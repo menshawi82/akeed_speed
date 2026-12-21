@@ -34,6 +34,8 @@ import com.akeed.speed.data.SpeedLimitProvider
 import com.akeed.speed.data.SpeedLimitResult
 import com.akeed.speed.data.SpeedZone
 import com.akeed.speed.data.TomTomSpeedLimitProvider
+import com.akeed.speed.data.pack.RoadMatcher
+import com.akeed.speed.data.pack.SpeedPackStore
 import com.akeed.speed.domain.AlertConfig
 import com.akeed.speed.domain.AlertEngine
 import com.akeed.speed.domain.AlertEvaluation
@@ -62,6 +64,11 @@ class SpeedMonitorService : Service() {
     }
     private val offlineZoneStore by lazy { OfflineZoneStore(this) }
     private var repository: LocalSpeedLimitRepository = LocalSpeedLimitRepository()
+    private val speedPackStore by lazy { SpeedPackStore(this) }
+    private val packExecutor = Executors.newSingleThreadExecutor()
+    private var roadMatcher: RoadMatcher? = null
+    private var loadedPackVersion = 0
+    private var packLoadGeneration = 0
     private var liveProvider: SpeedLimitProvider? = null
     private var liveProviderKey: String? = null
     private val lookupExecutor = Executors.newSingleThreadExecutor()
@@ -82,7 +89,7 @@ class SpeedMonitorService : Service() {
     private var lastSpeedKmh: Float? = null
     private var lastLocation: Location? = null
     private var lastAccuracyMeters: Float? = null
-    private var currentGpsZone: SpeedZone? = null
+    private var currentOffline: OfflineLimit? = null
 
     private var liveLookupInFlight = false
     private var liveLookupGeneration = 0
@@ -137,6 +144,7 @@ class SpeedMonitorService : Service() {
         alertEngine = AlertEngine(alertConfig)
         updateLiveProvider()
         repository = LocalSpeedLimitRepository(offlineZoneStore.loadZones())
+        loadSpeedPack()
         settingsRepository.registerListener(settingsListener)
         createNotificationChannel()
         handler.post(ticker)
@@ -176,6 +184,7 @@ class SpeedMonitorService : Service() {
         settingsRepository.unregisterListener(settingsListener)
         stopGps()
         lookupExecutor.shutdownNow()
+        packExecutor.shutdownNow()
         overlayController.release()
         runCatching { notificationManager.cancel(ALERT_NOTIFICATION_ID) }
         soundPlayer.release()
@@ -207,7 +216,7 @@ class SpeedMonitorService : Service() {
         val hasFreshFix = lastFixElapsedMs > 0L && nowElapsedMs - lastFixElapsedMs <= FIX_STALE_MS
         if (!hasFreshFix) {
             lastSpeedKmh = null
-            currentGpsZone = null
+            currentOffline = null
             lastAccuracyMeters = null
         }
         val accuracyMeters = if (hasFreshFix) lastAccuracyMeters else null
@@ -217,48 +226,69 @@ class SpeedMonitorService : Service() {
             null
         }
 
-        val zone = if (hasFreshFix) currentGpsZone else null
-        if (liveProvider != null && !settings.offlineMode) {
+        val offline = if (hasFreshFix) currentOffline else null
+        val resolved = if (liveProvider != null && !settings.offlineMode) {
             val live = if (hasFreshFix) liveResult else null
-            if (live?.limitKmh == null && zone != null) {
-                evaluateAndPublish(
-                    nowElapsedMs = nowElapsedMs,
-                    speedKmh = speedKmh,
-                    limitKmh = zone.limitKmh,
-                    streetName = zone.nameAr,
-                    cityName = cityDisplayName(zone),
-                    zoneId = zone.id,
-                    isDemo = false,
-                    gpsStateForSnapshot = gpsState,
-                    accuracyMeters = accuracyMeters
+            when {
+                live?.limitKmh != null -> OfflineLimit(live.limitKmh, live.roadName, live.municipality, null)
+                offline != null -> offline.copy(
+                    streetName = offline.streetName ?: live?.roadName,
+                    cityName = offline.cityName ?: live?.municipality
                 )
-            } else {
-                evaluateAndPublish(
-                    nowElapsedMs = nowElapsedMs,
-                    speedKmh = speedKmh,
-                    limitKmh = live?.limitKmh,
-                    streetName = live?.roadName,
-                    cityName = live?.municipality,
-                    zoneId = null,
-                    isDemo = false,
-                    gpsStateForSnapshot = gpsState,
-                    accuracyMeters = accuracyMeters
-                )
+                else -> OfflineLimit(null, live?.roadName, live?.municipality, null)
             }
-            return
+        } else {
+            offline
         }
 
         evaluateAndPublish(
             nowElapsedMs = nowElapsedMs,
             speedKmh = speedKmh,
-            limitKmh = zone?.limitKmh,
-            streetName = zone?.nameAr,
-            cityName = zone?.let(::cityDisplayName),
-            zoneId = zone?.id,
+            limitKmh = resolved?.limitKmh,
+            streetName = resolved?.streetName,
+            cityName = resolved?.cityName,
+            zoneId = resolved?.zoneId,
             isDemo = false,
             gpsStateForSnapshot = gpsState,
             accuracyMeters = accuracyMeters
         )
+    }
+
+    private fun resolveOffline(location: Location, speedKmh: Float?): OfflineLimit? {
+        val packMatch = roadMatcher?.update(
+            latitude = location.latitude,
+            longitude = location.longitude,
+            bearingDegrees = if (location.hasBearing()) location.bearing else null,
+            speedKmh = speedKmh,
+            accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
+        )
+        repository.findZone(location.latitude, location.longitude, importedOnly = true)?.let {
+            return it.toOfflineLimit()
+        }
+        if (roadMatcher != null) {
+            return packMatch?.let { OfflineLimit(it.limitKmh, it.roadName, null, null) }
+        }
+        return repository.findZone(location.latitude, location.longitude)?.toOfflineLimit()
+    }
+
+    private fun SpeedZone.toOfflineLimit() = OfflineLimit(limitKmh, nameAr, cityDisplayName(this), id)
+
+    private fun loadSpeedPack() {
+        val generation = ++packLoadGeneration
+        val alreadyLoaded = loadedPackVersion
+        packExecutor.execute {
+            if (alreadyLoaded > 0 && runCatching { speedPackStore.installedVersion() }.getOrDefault(0) == alreadyLoaded) {
+                return@execute
+            }
+            val pack = runCatching { speedPackStore.load() }.getOrNull()
+            handler.post {
+                if (generation != packLoadGeneration || pack == null) return@post
+                loadedPackVersion = pack.version
+                roadMatcher = RoadMatcher(pack)
+                lastLocation?.let { currentOffline = resolveOffline(it, lastSpeedKmh) }
+                tick()
+            }
+        }
     }
 
     private fun evaluateAndPublish(
@@ -451,10 +481,10 @@ class SpeedMonitorService : Service() {
 
     private fun reloadOfflineZones() {
         repository = LocalSpeedLimitRepository(offlineZoneStore.loadZones())
-        lastLocation?.let { location ->
-            currentGpsZone = repository.findZone(location.latitude, location.longitude)
-        }
+        roadMatcher?.reset()
+        lastLocation?.let { location -> currentOffline = resolveOffline(location, lastSpeedKmh) }
         resetLiveLookup()
+        loadSpeedPack()
         tick()
     }
 
@@ -483,7 +513,8 @@ class SpeedMonitorService : Service() {
             lastSpeedKmh = null
             lastLocation = null
             lastAccuracyMeters = null
-            currentGpsZone = null
+            currentOffline = null
+            roadMatcher?.reset()
             gpsState = if (hasFineLocationPermission()) GpsState.SEARCHING else GpsState.PERMISSION_REQUIRED
             refreshGpsState()
         }
@@ -570,7 +601,8 @@ class SpeedMonitorService : Service() {
     private fun clearFix() {
         lastFixElapsedMs = 0L
         lastSpeedKmh = null
-        currentGpsZone = null
+        currentOffline = null
+        roadMatcher?.reset()
         lastLocation = null
         lastAccuracyMeters = null
         resetLiveLookup()
@@ -596,7 +628,7 @@ class SpeedMonitorService : Service() {
         lastAccuracyMeters = if (location.hasAccuracy()) location.accuracy else null
         lastSpeedKmh = speedKmh?.coerceAtLeast(0f)
         lastFixElapsedMs = nowElapsedMs
-        currentGpsZone = repository.findZone(location.latitude, location.longitude)
+        currentOffline = resolveOffline(location, lastSpeedKmh)
         if (liveProvider != null && !settings.offlineMode) {
             requestLiveLookupIfNeeded(location, previousLocation, previousFixElapsedMs, nowElapsedMs)
         }
@@ -781,6 +813,13 @@ class SpeedMonitorService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
+
+    private data class OfflineLimit(
+        val limitKmh: Int?,
+        val streetName: String?,
+        val cityName: String?,
+        val zoneId: String?
+    )
 
     companion object {
         private const val CHANNEL_ID = "speed_monitor"
