@@ -6,11 +6,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val localProperties = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.exists()) file.inputStream().use { load(it) }
-}
-val tomtomApiKey: String = localProperties.getProperty("TOMTOM_API_KEY")?.trim().orEmpty()
 val keystoreProperties = Properties().apply {
     val file = rootProject.file("keystore/keystore.properties")
     if (file.exists()) file.inputStream().use { load(it) }
@@ -25,14 +20,8 @@ android {
         applicationId = "com.akeed.speed"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.0.3"
-
-        buildConfigField(
-            "String",
-            "TOMTOM_API_KEY",
-            "\"${tomtomApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\""
-        )
+        versionCode = 5
+        versionName = "1.0.4"
     }
 
     signingConfigs {

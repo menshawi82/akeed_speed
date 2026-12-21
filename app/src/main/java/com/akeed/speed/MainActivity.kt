@@ -104,12 +104,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val offlineFilePicker = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) importOfflineFile(uri)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -262,10 +256,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderApiKeyStatus() {
         val stored = settingsRepository.current().tomtomApiKey.trim()
-        val statusRes = when {
-            stored.isNotEmpty() -> R.string.api_key_status_saved
-            BuildConfig.TOMTOM_API_KEY.isNotBlank() -> R.string.api_key_status_builtin
-            else -> R.string.api_key_status_missing
+        val statusRes = if (stored.isNotEmpty()) {
+            R.string.api_key_status_saved
+        } else {
+            R.string.api_key_status_missing
         }
         binding.apiKeyStatus.setText(statusRes)
     }
@@ -274,12 +268,6 @@ class MainActivity : AppCompatActivity() {
         binding.switchOfflineMode.setOnCheckedChangeListener { _, isChecked ->
             if (updatingUi) return@setOnCheckedChangeListener
             settingsRepository.setOfflineMode(isChecked)
-        }
-        binding.importOfflineDataButton.setOnClickListener {
-            val opened = runCatching { offlineFilePicker.launch(arrayOf("*/*")) }.isSuccess
-            if (!opened) {
-                Toast.makeText(this, R.string.offline_import_no_picker, Toast.LENGTH_LONG).show()
-            }
         }
         binding.clearOfflineDataButton.setOnClickListener { confirmClearOfflineData() }
         binding.updateSpeedPackButton.setOnClickListener { updateSpeedPack(userInitiated = true) }
@@ -333,49 +321,6 @@ class MainActivity : AppCompatActivity() {
         )
         binding.clearOfflineDataButton.isEnabled = imported > 0
         binding.clearOfflineDataButton.alpha = if (imported > 0) 1f else 0.45f
-    }
-
-    private fun importOfflineFile(uri: Uri) {
-        val result = runCatching {
-            val text = contentResolver.openInputStream(uri)?.use { stream ->
-                stream.bufferedReader(Charsets.UTF_8).use { reader ->
-                    val builder = StringBuilder()
-                    val buffer = CharArray(8192)
-                    while (true) {
-                        val read = reader.read(buffer)
-                        if (read < 0) break
-                        builder.append(buffer, 0, read)
-                        if (builder.length > MAX_OFFLINE_FILE_CHARS) error(ERROR_TOO_LARGE)
-                    }
-                    builder.toString()
-                }
-            } ?: error(ERROR_READ_FAILED)
-            offlineZoneStore.importFrom(text)
-        }
-        val parsed = result.getOrNull()
-        if (parsed == null) {
-            val tooLarge = result.exceptionOrNull()?.message == ERROR_TOO_LARGE
-            val messageRes = if (tooLarge) R.string.offline_import_too_large else R.string.offline_import_failed
-            Toast.makeText(this, messageRes, Toast.LENGTH_LONG).show()
-            return
-        }
-        if (!parsed.hasZones) {
-            val detail = parsed.errors.firstOrNull()
-            val message = if (detail != null) {
-                getString(R.string.offline_import_error_detail, detail)
-            } else {
-                getString(R.string.offline_import_invalid)
-            }
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-            renderOfflineDataStatus()
-            return
-        }
-        val message = if (parsed.errors.isEmpty()) {
-            getString(R.string.offline_import_success, parsed.zones.size)
-        } else {
-            getString(R.string.offline_import_partial, parsed.zones.size, parsed.errors.size)
-        }
-        applyOfflineDataChange(message)
     }
 
     private fun confirmClearOfflineData() {
@@ -1342,10 +1287,6 @@ class MainActivity : AppCompatActivity() {
     private fun uiPrefs() = getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
 
     companion object {
-        private const val MAX_OFFLINE_FILE_CHARS = 5 * 1024 * 1024
-        private const val ERROR_TOO_LARGE = "too_large"
-        private const val ERROR_READ_FAILED = "read_failed"
-
         private const val CLOCK_TICK_MS = 1_000L
         private const val MOVING_SPEED_KMH = 5f
         private const val UI_PREFS_NAME = "akeed_speed_ui"

@@ -470,8 +470,7 @@ class SpeedMonitorService : Service() {
     }
 
     private fun updateLiveProvider(): Boolean {
-        val storedKey = settings.tomtomApiKey.trim()
-        val effectiveKey = storedKey.ifBlank { BuildConfig.TOMTOM_API_KEY.trim() }
+        val effectiveKey = settings.tomtomApiKey.trim()
         if (liveProviderKey == effectiveKey) return false
         liveProviderKey = effectiveKey
         liveProvider = effectiveKey.takeIf { it.isNotBlank() }
