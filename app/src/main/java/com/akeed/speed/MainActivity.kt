@@ -880,7 +880,7 @@ class MainActivity : AppCompatActivity() {
         val gaugeStyle = SpeedGaugeView.Style.fromIndex(settingsRepository.current().gaugeStyle)
         binding.speedValue.text = roundedSpeed?.toString() ?: getString(R.string.speed_placeholder)
         binding.speedValue.setTextColor(
-            if (gaugeStyle == SpeedGaugeView.Style.MODERN) {
+            if (gaugeStyle == SpeedGaugeView.Style.MODERN && status == SpeedStatus.NORMAL) {
                 ContextCompat.getColor(this, R.color.white)
             } else {
                 statusColor

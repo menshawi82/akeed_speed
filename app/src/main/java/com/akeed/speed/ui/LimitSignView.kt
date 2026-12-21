@@ -1,12 +1,15 @@
 package com.akeed.speed.ui
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.View
+import android.view.animation.AccelerateDecelerateInterpolator
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import com.akeed.speed.R
 import kotlin.math.min
 
@@ -43,12 +46,49 @@ class LimitSignView @JvmOverloads constructor(
 
     private var limitKmh: Int? = null
     private var alert = false
+    private var pulse = 0f
+    private val pulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = PULSE_DURATION_MS
+        repeatCount = ValueAnimator.INFINITE
+        repeatMode = ValueAnimator.REVERSE
+        interpolator = AccelerateDecelerateInterpolator()
+        addUpdateListener {
+            pulse = it.animatedValue as Float
+            invalidate()
+        }
+    }
 
     fun setLimit(limitKmh: Int?, alert: Boolean) {
         if (limitKmh == this.limitKmh && alert == this.alert) return
         this.limitKmh = limitKmh
         this.alert = alert
+        updatePulse()
         invalidate()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updatePulse()
+    }
+
+    override fun onDetachedFromWindow() {
+        pulseAnimator.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        updatePulse()
+    }
+
+    private fun updatePulse() {
+        val shouldPulse = alert && (limitKmh ?: 0) > 0 && isAttachedToWindow && isShown
+        if (shouldPulse) {
+            if (!pulseAnimator.isStarted) pulseAnimator.start()
+        } else {
+            pulseAnimator.cancel()
+            pulse = 0f
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -64,16 +104,21 @@ class LimitSignView @JvmOverloads constructor(
 
         val limit = limitKmh
         val hasLimit = limit != null && limit > 0
+        val pulsing = hasLimit && alert
         val ringColor = when {
-            hasLimit && alert -> colorSignRedAlert
+            pulsing -> colorSignRedAlert
             hasLimit -> colorSignRed
             else -> colorUnknownRing
         }
         val outlineWidth = radius * 0.030f
-        val ringWidth = radius * 0.155f
+        val ringWidth = radius * if (pulsing) 0.155f + 0.06f * pulse else 0.155f
         val ringRadius = radius - outlineWidth - ringWidth / 2f
 
-        fillPaint.color = if (hasLimit) colorWhite else colorUnknownFill
+        fillPaint.color = when {
+            pulsing -> ColorUtils.blendARGB(colorWhite, colorSignRedAlert, PULSE_FILL_TINT * pulse)
+            hasLimit -> colorWhite
+            else -> colorUnknownFill
+        }
         canvas.drawCircle(cx, cy, ringRadius + ringWidth / 2f, fillPaint)
 
         ringPaint.color = ringColor
@@ -111,5 +156,10 @@ class LimitSignView @JvmOverloads constructor(
         val smallMetrics = missingPaint.fontMetrics
         val smallBaseline = cy + radius * 0.30f - (smallMetrics.ascent + smallMetrics.descent) / 2f
         canvas.drawText(unavailableText, cx, smallBaseline, missingPaint)
+    }
+
+    companion object {
+        private const val PULSE_DURATION_MS = 550L
+        private const val PULSE_FILL_TINT = 0.28f
     }
 }

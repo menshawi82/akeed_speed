@@ -38,7 +38,6 @@ import com.akeed.speed.data.pack.RoadMatcher
 import com.akeed.speed.data.pack.SpeedPackStore
 import com.akeed.speed.domain.AlertConfig
 import com.akeed.speed.domain.AlertEngine
-import com.akeed.speed.domain.AlertEvaluation
 import com.akeed.speed.domain.GpsState
 import com.akeed.speed.domain.SpeedCalibration
 import com.akeed.speed.overlay.SpeedOverlayController
@@ -186,7 +185,6 @@ class SpeedMonitorService : Service() {
         lookupExecutor.shutdownNow()
         packExecutor.shutdownNow()
         overlayController.release()
-        runCatching { notificationManager.cancel(ALERT_NOTIFICATION_ID) }
         soundPlayer.release()
         super.onDestroy()
     }
@@ -310,14 +308,7 @@ class SpeedMonitorService : Service() {
         if (!evaluation.active && lastAlertActive) {
             soundPlayer.stop()
         }
-        val alertBecameActive = evaluation.active && !lastAlertActive
         lastAlertActive = evaluation.active
-        updateAlertNotification(
-            evaluation = evaluation,
-            speedKmh = speedKmh,
-            limitKmh = limitKmh,
-            alerting = evaluation.shouldAlarm || alertBecameActive
-        )
 
         if (speedKmh == null || speedKmh >= MOVING_THRESHOLD_KMH) {
             stationarySinceMs = null
@@ -386,44 +377,6 @@ class SpeedMonitorService : Service() {
         runCatching { notificationManager.notify(NOTIFICATION_ID, buildNotification(text)) }
     }
 
-    private fun updateAlertNotification(
-        evaluation: AlertEvaluation,
-        speedKmh: Float?,
-        limitKmh: Int?,
-        alerting: Boolean
-    ) {
-        if (!canPostNotifications()) return
-        if (!evaluation.active) {
-            runCatching { notificationManager.cancel(ALERT_NOTIFICATION_ID) }
-            return
-        }
-        val speed = speedKmh?.roundToInt()?.coerceAtLeast(0) ?: 0
-        val limit = limitKmh ?: 0
-        val overBy = evaluation.overByKmh ?: (speed - limit).coerceAtLeast(0)
-        val contentIntent = PendingIntent.getActivity(
-            this,
-            1,
-            Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val builder = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_speed)
-            .setContentTitle(getString(R.string.alert_overspeed_title))
-            .setContentText(getString(R.string.alert_detail, speed, limit, overBy))
-            .setContentIntent(contentIntent)
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(!alerting)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setColor(ContextCompat.getColor(this, R.color.danger))
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            builder.setVibrate(ALERT_VIBRATE_PATTERN)
-        }
-        runCatching { notificationManager.notify(ALERT_NOTIFICATION_ID, builder.build()) }
-    }
 
     private fun resolveDemoZone(): SpeedZone? {
         val zone = repository.zoneById(demoZoneId)
@@ -774,18 +727,7 @@ class SpeedMonitorService : Service() {
         }
         manager.createNotificationChannel(channel)
 
-        val alertChannel = NotificationChannel(
-            ALERT_CHANNEL_ID,
-            getString(R.string.notification_channel_alert_name),
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = getString(R.string.alert_overspeed_title)
-            setSound(null, null)
-            enableVibration(true)
-            vibrationPattern = ALERT_VIBRATE_PATTERN
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-        }
-        manager.createNotificationChannel(alertChannel)
+        LEGACY_ALERT_CHANNEL_IDS.forEach { id -> runCatching { manager.deleteNotificationChannel(id) } }
     }
 
     private fun buildNotification(
@@ -823,9 +765,7 @@ class SpeedMonitorService : Service() {
     companion object {
         private const val CHANNEL_ID = "speed_monitor"
         private const val NOTIFICATION_ID = 1001
-        private const val ALERT_CHANNEL_ID = "speed_alert"
-        private const val ALERT_NOTIFICATION_ID = 1002
-        private val ALERT_VIBRATE_PATTERN = longArrayOf(0, 350, 180, 350, 180, 500)
+        private val LEGACY_ALERT_CHANNEL_IDS = listOf("speed_alert", "speed_alert_quiet")
         private const val PREFS_NAME = "akeed_speed_prefs"
         private const val KEY_DEMO_ENABLED = "demo_enabled"
         private const val KEY_DEMO_SPEED = "demo_speed"

@@ -220,6 +220,34 @@ class SpeedGaugeView @JvmOverloads constructor(
             value += 4
         }
 
+        if (limit != null) {
+            val limitRad = Math.toRadians(angleFor(limit).toDouble())
+            val limitCos = cos(limitRad).toFloat()
+            val limitSin = sin(limitRad).toFloat()
+            val markerInner = r * 0.84f
+            val markerOuter = r * 1.06f
+            tickPaint.strokeCap = Paint.Cap.ROUND
+            tickPaint.color = colorSignRed
+            tickPaint.alpha = 60
+            tickPaint.strokeWidth = r * 0.05f
+            canvas.drawLine(
+                cx + markerInner * limitCos,
+                cy + markerInner * limitSin,
+                cx + markerOuter * limitCos,
+                cy + markerOuter * limitSin,
+                tickPaint
+            )
+            tickPaint.alpha = 255
+            tickPaint.strokeWidth = r * 0.022f
+            canvas.drawLine(
+                cx + markerInner * limitCos,
+                cy + markerInner * limitSin,
+                cx + markerOuter * limitCos,
+                cy + markerOuter * limitSin,
+                tickPaint
+            )
+        }
+
         modernLabelPaint.textSize = r * 0.0746f
         modernLabelPaint.color = colorGaugeLabel
         val metrics = modernLabelPaint.fontMetrics
