@@ -27,18 +27,19 @@ TILE_MARGIN_DEG = 0.0004
 SIMPLIFY_METERS = 2.5
 METERS_PER_DEG = 111_320.0
 MAX_POINTS_PER_CHUNK = 32
+CELL_DEG = 0.5
+CELL_BUFFER_METERS = 3000.0
 COUNTRY_ISO = "SA"
 
-TAGGED_CLASSES = {
-    "motorway", "trunk", "primary", "secondary", "tertiary",
-    "unclassified", "residential", "living_street", "service", "road",
-}
-UNTAGGED_CLASSES = {"motorway", "trunk", "primary", "secondary", "tertiary"}
+BASE_CLASSES = {"motorway", "trunk", "primary", "secondary", "tertiary"}
+REGION_CLASSES = {"unclassified", "residential", "living_street", "road"}
+DRIVABLE_CLASSES = BASE_CLASSES | REGION_CLASSES
 
 CLASS_CODES = {
     "motorway": 1, "trunk": 2, "primary": 3, "secondary": 4, "tertiary": 5,
     "unclassified": 6, "residential": 7, "living_street": 8, "service": 9, "road": 10,
 }
+BASE_CLASS_CODES = {CLASS_CODES[name] for name in BASE_CLASSES}
 LINK_FLAG = 0x80
 
 DIR_BOTH = 0
@@ -172,7 +173,7 @@ def collect_ways(pbf_path, rings):
         raw_class = tags.get("highway", "")
         is_link = raw_class.endswith("_link")
         highway = raw_class.removesuffix("_link")
-        if highway not in TAGGED_CLASSES:
+        if highway not in DRIVABLE_CLASSES:
             continue
         if tags.get("area") == "yes":
             continue
@@ -186,8 +187,6 @@ def collect_ways(pbf_path, rings):
         elif direction == DIR_BACKWARD:
             forward = 0
         tagged = forward > 0 or backward > 0
-        if not tagged and highway not in UNTAGGED_CLASSES:
-            continue
 
         try:
             points = [(n.location.lat, n.location.lon) for n in obj.nodes]
@@ -279,37 +278,112 @@ def encode(ways, version):
     return bytes(header + names_blob + ways_blob + points_blob + tile_blob + tile_ids_blob)
 
 
+def cells_for_way(points):
+    lat_buffer = CELL_BUFFER_METERS / METERS_PER_DEG
+    cells = set()
+    for a, b in zip(points, points[1:]):
+        lat_min = min(a[0], b[0]) - lat_buffer
+        lat_max = max(a[0], b[0]) + lat_buffer
+        mid_lat = (a[0] + b[0]) / 2.0
+        lon_buffer = lat_buffer / max(0.05, math.cos(math.radians(mid_lat)))
+        lon_min = min(a[1], b[1]) - lon_buffer
+        lon_max = max(a[1], b[1]) + lon_buffer
+        r0 = int(math.floor((lat_min + 90.0) / CELL_DEG))
+        r1 = int(math.floor((lat_max + 90.0) / CELL_DEG))
+        c0 = int(math.floor((lon_min + 180.0) / CELL_DEG))
+        c1 = int(math.floor((lon_max + 180.0) / CELL_DEG))
+        for r in range(r0, r1 + 1):
+            for c in range(c0, c1 + 1):
+                cells.add((r, c))
+    return cells
+
+
+def write_gzip(path, raw):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "wb") as handle:
+        handle.write(gzip.compress(raw, compresslevel=9, mtime=0))
+    with open(path, "rb") as handle:
+        sha = hashlib.sha256(handle.read()).hexdigest()
+    return sha, os.path.getsize(path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("pbf")
     parser.add_argument("--out", default="speed_pack.bin.gz")
     parser.add_argument("--version", type=int, default=int(datetime.datetime.now(datetime.UTC).strftime("%Y%m%d")))
     parser.add_argument("--url", default="", help="Public download URL written into the manifest")
+    parser.add_argument("--cells-dir", default="", help="Split inner-street ways into per-cell packs in this directory")
+    parser.add_argument("--cells-url-base", default="", help="Public base URL for cell pack files")
+    parser.add_argument("--index", default="", help="Output path for speed_pack_index.json")
     args = parser.parse_args()
 
     rings = load_country_rings(args.pbf, COUNTRY_ISO)
     ways, stats = collect_ways(args.pbf, rings)
-    raw = encode(ways, args.version)
-    with open(args.out, "wb") as handle:
-        handle.write(gzip.compress(raw, compresslevel=9, mtime=0))
-
-    with open(args.out, "rb") as handle:
-        sha = hashlib.sha256(handle.read()).hexdigest()
-    size = os.path.getsize(args.out)
+    if args.cells_dir:
+        base_ways = [way for way in ways if (way[3] & 0x7F) in BASE_CLASS_CODES]
+        region_ways = [way for way in ways if (way[3] & 0x7F) not in BASE_CLASS_CODES]
+    else:
+        base_ways = ways
+        region_ways = []
+    raw = encode(base_ways, args.version)
+    sha, size = write_gzip(args.out, raw)
+    base_tagged = sum(1 for way in base_ways if way[0] or way[1])
     manifest = {
         "version": args.version,
         "url": args.url,
         "sha256": sha,
         "bytes": size,
-        "roads": len(ways),
-        "taggedRoads": stats["tagged"],
+        "roads": len(base_ways),
+        "taggedRoads": base_tagged,
     }
     manifest_path = os.path.join(os.path.dirname(os.path.abspath(args.out)), "speed_pack.json")
     with open(manifest_path, "w", encoding="utf-8") as handle:
         json.dump(manifest, handle, ensure_ascii=False, indent=2)
 
-    print(f"roads={len(ways)} tagged={stats['tagged']} untagged={stats['untagged']} "
+    print(f"base roads={len(base_ways)} tagged={base_tagged} untagged={len(base_ways) - base_tagged} "
           f"raw={len(raw) / 1e6:.1f}MB gz={size / 1e6:.1f}MB sha256={sha}")
+
+    if args.cells_dir:
+        cells_url_base = args.cells_url_base or (args.url.rsplit("/", 1)[0] if args.url else "")
+        cell_ways = defaultdict(list)
+        for way in region_ways:
+            for cell in cells_for_way(way[5]):
+                cell_ways[cell].append(way)
+        os.makedirs(args.cells_dir, exist_ok=True)
+        index_cells = []
+        total_cell_bytes = 0
+        for row, col in sorted(cell_ways):
+            ways_in_cell = cell_ways[(row, col)]
+            if not ways_in_cell:
+                continue
+            cell_raw = encode(ways_in_cell, args.version)
+            filename = f"r{row}_c{col}.bin.gz"
+            path = os.path.join(args.cells_dir, filename)
+            cell_sha, cell_size = write_gzip(path, cell_raw)
+            total_cell_bytes += cell_size
+            tagged_count = sum(1 for way in ways_in_cell if way[0] or way[1])
+            url = f"{cells_url_base.rstrip('/')}/{filename}" if cells_url_base else ""
+            index_cells.append({
+                "id": f"r{row}_c{col}",
+                "row": row,
+                "col": col,
+                "version": args.version,
+                "url": url,
+                "sha256": cell_sha,
+                "bytes": cell_size,
+                "roads": len(ways_in_cell),
+                "taggedRoads": tagged_count,
+            })
+        index = {"version": args.version, "gridDegrees": CELL_DEG, "cells": index_cells}
+        index_path = args.index or os.path.join(
+            os.path.dirname(os.path.abspath(args.out)), "speed_pack_index.json"
+        )
+        os.makedirs(os.path.dirname(os.path.abspath(index_path)), exist_ok=True)
+        with open(index_path, "w", encoding="utf-8") as handle:
+            json.dump(index, handle, ensure_ascii=False, indent=2)
+        print(f"region ways={len(region_ways)} cells={len(index_cells)} "
+              f"cellBytes={total_cell_bytes / 1e6:.1f}MB index={index_path}")
 
 
 if __name__ == "__main__":

@@ -36,6 +36,7 @@ import com.akeed.speed.data.SpeedZone
 import com.akeed.speed.data.TomTomSpeedLimitProvider
 import com.akeed.speed.data.pack.RoadMatcher
 import com.akeed.speed.data.pack.SpeedPackStore
+import com.akeed.speed.update.RegionPackManager
 import com.akeed.speed.domain.AlertConfig
 import com.akeed.speed.domain.AlertEngine
 import com.akeed.speed.domain.GpsState
@@ -64,9 +65,10 @@ class SpeedMonitorService : Service() {
     private val offlineZoneStore by lazy { OfflineZoneStore(this) }
     private var repository: LocalSpeedLimitRepository = LocalSpeedLimitRepository()
     private val speedPackStore by lazy { SpeedPackStore(this) }
+    private val regionPackManager by lazy { RegionPackManager.get(this) }
     private val packExecutor = Executors.newSingleThreadExecutor()
     private var roadMatcher: RoadMatcher? = null
-    private var loadedPackVersion = 0
+    private var loadedPackSignature = ""
     private var packLoadGeneration = 0
     private var liveProvider: SpeedLimitProvider? = null
     private var liveProviderKey: String? = null
@@ -108,6 +110,12 @@ class SpeedMonitorService : Service() {
         applySettings(settingsRepository.current())
     }
 
+    private val regionPackListener = object : RegionPackManager.Listener {
+        override fun onCellsChanged() {
+            handler.post { loadSpeedPacks() }
+        }
+    }
+
     private val ticker = object : Runnable {
         override fun run() {
             tick()
@@ -143,7 +151,8 @@ class SpeedMonitorService : Service() {
         alertEngine = AlertEngine(alertConfig)
         updateLiveProvider()
         repository = LocalSpeedLimitRepository(offlineZoneStore.loadZones())
-        loadSpeedPack()
+        loadSpeedPacks()
+        regionPackManager.addListener(regionPackListener)
         settingsRepository.registerListener(settingsListener)
         createNotificationChannel()
         handler.post(ticker)
@@ -168,6 +177,10 @@ class SpeedMonitorService : Service() {
                 reloadOfflineZones()
             }
 
+            ACTION_SYNC_REGION_PACKS -> {
+                regionPackManager.requestSync()
+            }
+
             ACTION_REFRESH, ACTION_START, null -> {
                 if (!demoEnabled) refreshGpsState()
                 tick()
@@ -181,6 +194,7 @@ class SpeedMonitorService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         settingsRepository.unregisterListener(settingsListener)
+        regionPackManager.removeListener(regionPackListener)
         stopGps()
         lookupExecutor.shutdownNow()
         packExecutor.shutdownNow()
@@ -271,18 +285,26 @@ class SpeedMonitorService : Service() {
 
     private fun SpeedZone.toOfflineLimit() = OfflineLimit(limitKmh, nameAr, cityDisplayName(this), id)
 
-    private fun loadSpeedPack() {
+    private fun loadSpeedPacks() {
         val generation = ++packLoadGeneration
-        val alreadyLoaded = loadedPackVersion
+        val signature = runCatching {
+            "${speedPackStore.installedVersion()}:${speedPackStore.cellsSignature()}"
+        }.getOrDefault("")
+        if (loadedPackSignature.isNotEmpty() && signature == loadedPackSignature) return
         packExecutor.execute {
-            if (alreadyLoaded > 0 && runCatching { speedPackStore.installedVersion() }.getOrDefault(0) == alreadyLoaded) {
-                return@execute
-            }
-            val pack = runCatching { speedPackStore.load() }.getOrNull()
+            val base = runCatching { speedPackStore.loadBase() }.getOrNull()
+            val cells = runCatching { speedPackStore.loadCells() }.getOrDefault(emptyList())
+            val packs = listOfNotNull(base) + cells
             handler.post {
-                if (generation != packLoadGeneration || pack == null) return@post
-                loadedPackVersion = pack.version
-                roadMatcher = RoadMatcher(pack)
+                if (generation != packLoadGeneration) return@post
+                loadedPackSignature = if (packs.isEmpty()) "" else signature
+                roadMatcher = if (packs.isEmpty()) {
+                    null
+                } else {
+                    RoadMatcher { latitude, longitude, radius ->
+                        packs.flatMap { pack -> pack.roadsNear(latitude, longitude, radius) }
+                    }
+                }
                 lastLocation?.let { currentOffline = resolveOffline(it, lastSpeedKmh) }
                 tick()
             }
@@ -403,7 +425,9 @@ class SpeedMonitorService : Service() {
         val toleranceChanged = newSettings.toleranceKmh != settings.toleranceKmh
         val offlineChanged = newSettings.offlineMode != settings.offlineMode
         val keyChanged = newSettings.tomtomApiKey != settings.tomtomApiKey
+        val regionAutoEnabled = newSettings.regionPackAutoDownload && !settings.regionPackAutoDownload
         settings = newSettings
+        if (regionAutoEnabled) regionPackManager.enableAutoDownloads()
         if (toleranceChanged) {
             alertConfig = AlertConfig(toleranceKmh = newSettings.toleranceKmh)
             alertEngine = AlertEngine(alertConfig)
@@ -436,7 +460,7 @@ class SpeedMonitorService : Service() {
         roadMatcher?.reset()
         lastLocation?.let { location -> currentOffline = resolveOffline(location, lastSpeedKmh) }
         resetLiveLookup()
-        loadSpeedPack()
+        loadSpeedPacks()
         tick()
     }
 
@@ -581,6 +605,11 @@ class SpeedMonitorService : Service() {
         lastSpeedKmh = speedKmh?.coerceAtLeast(0f)
         lastFixElapsedMs = nowElapsedMs
         currentOffline = resolveOffline(location, lastSpeedKmh)
+        regionPackManager.onLocation(
+            latitude = location.latitude,
+            longitude = location.longitude,
+            allowAutoDownload = settings.regionPackAutoDownload
+        )
         if (liveProvider != null && !settings.offlineMode) {
             requestLiveLookupIfNeeded(location, previousLocation, previousFixElapsedMs, nowElapsedMs)
         }
@@ -715,8 +744,9 @@ class SpeedMonitorService : Service() {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = notificationManager
+        runCatching { manager.cancel(LEGACY_ALERT_NOTIFICATION_ID) }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.notification_channel_name),
@@ -765,6 +795,7 @@ class SpeedMonitorService : Service() {
     companion object {
         private const val CHANNEL_ID = "speed_monitor"
         private const val NOTIFICATION_ID = 1001
+        private const val LEGACY_ALERT_NOTIFICATION_ID = 1002
         private val LEGACY_ALERT_CHANNEL_IDS = listOf("speed_alert", "speed_alert_quiet")
         private const val PREFS_NAME = "akeed_speed_prefs"
         private const val KEY_DEMO_ENABLED = "demo_enabled"
@@ -794,6 +825,7 @@ class SpeedMonitorService : Service() {
         const val ACTION_SET_DEMO_ZONE = "com.akeed.speed.action.SET_DEMO_ZONE"
         const val ACTION_REFRESH = "com.akeed.speed.action.REFRESH"
         const val ACTION_RELOAD_OFFLINE_DATA = "com.akeed.speed.action.RELOAD_OFFLINE_DATA"
+        const val ACTION_SYNC_REGION_PACKS = "com.akeed.speed.action.SYNC_REGION_PACKS"
 
         private const val EXTRA_ENABLED = "enabled"
         private const val EXTRA_SPEED = "speed"
@@ -838,6 +870,13 @@ class SpeedMonitorService : Service() {
             send(
                 context,
                 Intent(context, SpeedMonitorService::class.java).setAction(ACTION_RELOAD_OFFLINE_DATA)
+            )
+        }
+
+        fun syncRegionPacks(context: Context) {
+            send(
+                context,
+                Intent(context, SpeedMonitorService::class.java).setAction(ACTION_SYNC_REGION_PACKS)
             )
         }
 

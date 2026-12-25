@@ -11,6 +11,7 @@ data class AppSettings(
     val overlayEnabled: Boolean = DEFAULT_OVERLAY_ENABLED,
     val idleClockEnabled: Boolean = DEFAULT_IDLE_CLOCK_ENABLED,
     val offlineMode: Boolean = DEFAULT_OFFLINE_MODE,
+    val regionPackAutoDownload: Boolean = DEFAULT_REGION_PACK_AUTO_DOWNLOAD,
     val tomtomApiKey: String = DEFAULT_TOMTOM_API_KEY
 ) {
     companion object {
@@ -27,6 +28,7 @@ data class AppSettings(
         const val DEFAULT_OVERLAY_ENABLED = false
         const val DEFAULT_IDLE_CLOCK_ENABLED = true
         const val DEFAULT_OFFLINE_MODE = false
+        const val DEFAULT_REGION_PACK_AUTO_DOWNLOAD = true
         const val DEFAULT_TOMTOM_API_KEY = ""
 
         fun sanitizeCalibrationPercent(value: Int): Int =

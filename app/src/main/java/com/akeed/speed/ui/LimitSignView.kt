@@ -159,7 +159,7 @@ class LimitSignView @JvmOverloads constructor(
     }
 
     companion object {
-        private const val PULSE_DURATION_MS = 550L
+        private const val PULSE_DURATION_MS = 700L
         private const val PULSE_FILL_TINT = 0.28f
     }
 }

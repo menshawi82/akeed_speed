@@ -5,6 +5,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -22,6 +23,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -48,6 +50,7 @@ import com.akeed.speed.settings.AppSettingsRepository
 import com.akeed.speed.ui.ClockView
 import com.akeed.speed.ui.SpeedGaugeView
 import com.akeed.speed.update.AppUpdater
+import com.akeed.speed.update.RegionPackManager
 import com.akeed.speed.update.SpeedPackUpdater
 import com.akeed.speed.update.UpdateManifest
 import java.io.File
@@ -86,6 +89,14 @@ class MainActivity : AppCompatActivity() {
     private var gaugeStyleToast: Toast? = null
     private val speedPackUpdater by lazy { SpeedPackUpdater(this) }
     private var speedPackBusy = false
+    private val regionPackManager by lazy { RegionPackManager.get(this) }
+
+    private val regionPackListener = object : RegionPackManager.Listener {
+        override fun onStatusChanged(status: RegionPackManager.Status) {
+            if (isDestroyed) return
+            renderRegionPackStatus(status)
+        }
+    }
 
     private val stateListener: (MonitorSnapshot) -> Unit = { snapshot ->
         latestSnapshot = snapshot
@@ -144,6 +155,7 @@ class MainActivity : AppCompatActivity() {
         startedActivities += 1
         MonitorState.uiVisible = true
         MonitorState.addListener(stateListener)
+        regionPackManager.addListener(regionPackListener)
         clockHandler.post(clockTicker)
     }
 
@@ -165,6 +177,7 @@ class MainActivity : AppCompatActivity() {
         MonitorState.uiVisible = startedActivities > 0
         clockHandler.removeCallbacks(clockTicker)
         MonitorState.removeListener(stateListener)
+        regionPackManager.removeListener(regionPackListener)
         super.onStop()
     }
 
@@ -222,9 +235,11 @@ class MainActivity : AppCompatActivity() {
         binding.switchOverlay.isChecked = settings.overlayEnabled
         binding.switchIdleClock.isChecked = settings.idleClockEnabled
         binding.switchOfflineMode.isChecked = settings.offlineMode
+        binding.switchRegionPackAuto.isChecked = settings.regionPackAutoDownload
         binding.apiKeyInput.setText(settings.tomtomApiKey)
         renderApiKeyStatus()
         renderOfflineDataStatus()
+        renderRegionPackStatus(regionPackManager.status())
     }
 
     private fun setupApiKeyControls() {
@@ -273,10 +288,66 @@ class MainActivity : AppCompatActivity() {
             if (updatingUi) return@setOnCheckedChangeListener
             settingsRepository.setOfflineMode(isChecked)
         }
+        binding.switchRegionPackAuto.setOnCheckedChangeListener { _, isChecked ->
+            if (updatingUi) return@setOnCheckedChangeListener
+            settingsRepository.setRegionPackAutoDownload(isChecked)
+        }
+        binding.downloadRegionPackButton.setOnClickListener { requestRegionPackSync() }
         binding.clearOfflineDataButton.setOnClickListener { confirmClearOfflineData() }
         binding.updateSpeedPackButton.setOnClickListener { updateSpeedPack(userInitiated = true) }
         renderOfflineDataStatus()
         renderSpeedPackStatus()
+        renderRegionPackStatus(regionPackManager.status())
+    }
+
+    private fun requestRegionPackSync() {
+        val status = regionPackManager.status()
+        when (status.phase) {
+            RegionPackManager.Phase.SYNCING -> return
+            RegionPackManager.Phase.WAITING_LOCATION -> {
+                Toast.makeText(this, R.string.region_pack_waiting_toast, Toast.LENGTH_SHORT).show()
+            }
+
+            else -> {
+                Toast.makeText(this, R.string.region_pack_syncing_toast, Toast.LENGTH_SHORT).show()
+                SpeedMonitorService.syncRegionPacks(this)
+            }
+        }
+    }
+
+    private fun renderRegionPackStatus(status: RegionPackManager.Status) {
+        val text = when (status.phase) {
+            RegionPackManager.Phase.WAITING_LOCATION ->
+                getString(R.string.region_pack_status_waiting)
+
+            RegionPackManager.Phase.SYNCING ->
+                getString(R.string.region_pack_status_syncing)
+
+            RegionPackManager.Phase.READY ->
+                if (status.requiredCells > 0) {
+                    getString(
+                        R.string.region_pack_status_ready,
+                        status.requiredCells,
+                        status.installedCells
+                    )
+                } else {
+                    getString(R.string.region_pack_status_ready_base, status.installedCells)
+                }
+
+            RegionPackManager.Phase.NEEDS_DOWNLOAD ->
+                getString(
+                    R.string.region_pack_status_needs,
+                    status.readyCells,
+                    status.requiredCells
+                )
+
+            RegionPackManager.Phase.OFFLINE -> getString(R.string.region_pack_status_offline)
+            RegionPackManager.Phase.FAILED -> getString(R.string.region_pack_status_failed)
+        }
+        binding.regionPackStatus.text = text
+        val syncing = status.phase == RegionPackManager.Phase.SYNCING
+        binding.downloadRegionPackButton.isEnabled = !syncing
+        binding.downloadRegionPackButton.alpha = if (syncing) 0.45f else 1f
     }
 
     private fun renderSpeedPackStatus() {
@@ -653,9 +724,44 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::binding.isInitialized) applySettingsColumnsLayout()
+    }
+
+    private fun applySettingsColumnsLayout() {
+        val config = resources.configuration
+        val singleColumn = config.screenWidthDp < SETTINGS_TWO_COLUMN_MIN_WIDTH_DP ||
+            config.fontScale >= SETTINGS_TWO_COLUMN_MAX_FONT_SCALE
+        binding.settingsColumns.orientation =
+            if (singleColumn) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        val one = binding.settingsColumnOne.layoutParams as LinearLayout.LayoutParams
+        val two = binding.settingsColumnTwo.layoutParams as LinearLayout.LayoutParams
+        val horizontalGap = (SETTINGS_COLUMN_HORIZONTAL_GAP_DP * resources.displayMetrics.density).roundToInt()
+        val verticalGap = (SETTINGS_COLUMN_VERTICAL_GAP_DP * resources.displayMetrics.density).roundToInt()
+        if (singleColumn) {
+            one.width = LinearLayout.LayoutParams.MATCH_PARENT
+            one.weight = 0f
+            two.width = LinearLayout.LayoutParams.MATCH_PARENT
+            two.weight = 0f
+            two.marginStart = 0
+            two.topMargin = verticalGap
+        } else {
+            one.width = 0
+            one.weight = 1f
+            two.width = 0
+            two.weight = 1f
+            two.marginStart = horizontalGap
+            two.topMargin = 0
+        }
+        binding.settingsColumnOne.layoutParams = one
+        binding.settingsColumnTwo.layoutParams = two
+    }
+
     private fun openPanel() {
         if (panelOpen) return
         panelOpen = true
+        applySettingsColumnsLayout()
         binding.demoPanel.animate().cancel()
         populatePanelFrom(latestSnapshot)
         binding.panelScrim.isVisible = true
@@ -1322,6 +1428,10 @@ class MainActivity : AppCompatActivity() {
         private const val IDLE_DRIFT_DP = 6f
         private const val IDLE_DRIFT_SCALE = 0.02f
         private const val IDLE_DRIFT_DURATION_MS = 6_000L
+        private const val SETTINGS_TWO_COLUMN_MIN_WIDTH_DP = 600
+        private const val SETTINGS_TWO_COLUMN_MAX_FONT_SCALE = 1.3f
+        private const val SETTINGS_COLUMN_HORIZONTAL_GAP_DP = 16
+        private const val SETTINGS_COLUMN_VERTICAL_GAP_DP = 12
         private var startedActivities = 0
     }
 }

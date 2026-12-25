@@ -26,6 +26,10 @@ class AppSettingsRepository(context: Context) {
         overlayEnabled = prefs.getBoolean(KEY_OVERLAY_ENABLED, AppSettings.DEFAULT_OVERLAY_ENABLED),
         idleClockEnabled = prefs.getBoolean(KEY_IDLE_CLOCK_ENABLED, AppSettings.DEFAULT_IDLE_CLOCK_ENABLED),
         offlineMode = prefs.getBoolean(KEY_OFFLINE_MODE, AppSettings.DEFAULT_OFFLINE_MODE),
+        regionPackAutoDownload = prefs.getBoolean(
+            KEY_REGION_PACK_AUTO_DOWNLOAD,
+            AppSettings.DEFAULT_REGION_PACK_AUTO_DOWNLOAD
+        ),
         tomtomApiKey = prefs.getString(KEY_TOMTOM_API_KEY, AppSettings.DEFAULT_TOMTOM_API_KEY)
             ?.trim()
             .orEmpty()
@@ -79,6 +83,12 @@ class AppSettingsRepository(context: Context) {
             .apply()
     }
 
+    fun setRegionPackAutoDownload(enabled: Boolean) {
+        prefs.edit()
+            .putBoolean(KEY_REGION_PACK_AUTO_DOWNLOAD, enabled)
+            .apply()
+    }
+
     fun setTomTomApiKey(value: String) {
         prefs.edit()
             .putString(KEY_TOMTOM_API_KEY, value.trim())
@@ -103,6 +113,7 @@ class AppSettingsRepository(context: Context) {
         private const val KEY_OVERLAY_ENABLED = "overlay_enabled"
         private const val KEY_IDLE_CLOCK_ENABLED = "idle_clock_enabled"
         private const val KEY_OFFLINE_MODE = "offline_mode"
+        private const val KEY_REGION_PACK_AUTO_DOWNLOAD = "region_pack_auto_download"
         private const val KEY_TOMTOM_API_KEY = "tomtom_api_key"
     }
 }
