@@ -24,7 +24,7 @@
     <string name="status_permission">إذن الموقع مطلوب</string>
     <string name="status_gps_disabled">الموقع غير مفعل</string>
 
-    <string name="limit_card_title">حد السرعة المسموح</string>
+    <string name="limit_card_title">حد السرعة</string>
     <string name="clock_card_title">الوقت المحلي</string>
     <string name="limit_sign_unavailable">غير متوفر</string>
     <string name="accuracy_title">دقة الموقع</string>

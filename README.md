@@ -4,7 +4,7 @@
 
 - اسم الحزمة: `com.akeed.speed`
 - أقل إصدار مدعوم: Android 7.0 (API 24)
-- إصدار البناء الحالي: `versionName 1.0.9` و`versionCode 10`
+- إصدار البناء الحالي: `versionName 1.0.10` و`versionCode 11`
 - ملف التسليم الجاهز: `AkeedSpeed.apk` في جذر المشروع
 
 ## أبرز المزايا

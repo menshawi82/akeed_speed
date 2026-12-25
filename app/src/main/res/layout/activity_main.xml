@@ -488,61 +488,16 @@
                     android:padding="@dimen/card_padding">
 
                     <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center_horizontal"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <ImageView
-                            android:layout_width="@dimen/limit_title_icon_size"
-                            android:layout_height="@dimen/limit_title_icon_size"
-                            android:contentDescription="@null"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_limit_target"
-                            app:tint="@color/accent" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:includeFontPadding="false"
-                            android:maxLines="1"
-                            android:text="@string/limit_card_title"
-                            android:textColor="@color/text_primary"
-                            android:textSize="@dimen/limit_card_title_size"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/limit_sign_margin_top"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <LinearLayout
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_horizontal"
-                            android:orientation="vertical">
-
-                            <com.akeed.speed.ui.LimitSignView
-                                android:id="@+id/limitSign"
-                                android:layout_width="@dimen/limit_sign_size"
-                                android:layout_height="@dimen/limit_sign_size"
-                                android:contentDescription="@string/cd_limit_sign" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:includeFontPadding="false"
-                                android:text="@string/speed_unit"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="@dimen/limit_unit_size"
-                                android:textStyle="bold" />
-                        </LinearLayout>
+                        <com.akeed.speed.ui.LimitSignView
+                            android:id="@+id/limitSign"
+                            android:layout_width="@dimen/limit_sign_size"
+                            android:layout_height="@dimen/limit_sign_size"
+                            android:contentDescription="@string/cd_limit_sign" />
 
                         <View
                             android:layout_width="1dp"
@@ -559,32 +514,56 @@
                             android:orientation="vertical">
 
                             <TextView
-                                android:id="@+id/streetNameText"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:ellipsize="end"
-                                android:gravity="center"
-                                android:includeFontPadding="false"
-                                android:maxLines="2"
-                                android:text="@string/street_unknown"
-                                android:textColor="@color/text_primary"
-                                android:textSize="@dimen/street_text_size"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/cityText"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
                                 android:ellipsize="end"
                                 android:gravity="center"
                                 android:includeFontPadding="false"
                                 android:maxLines="1"
-                                android:text="@string/city_unknown"
+                                android:text="@string/limit_card_title"
+                                android:textColor="@color/text_primary"
+                                android:textSize="@dimen/limit_card_title_size"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:includeFontPadding="false"
+                                android:text="@string/speed_unit"
                                 android:textColor="@color/text_secondary"
-                                android:textSize="@dimen/city_text_size" />
+                                android:textSize="@dimen/limit_unit_size"
+                                android:textStyle="bold" />
                         </LinearLayout>
                     </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/streetNameText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/street_text_margin_top"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="2"
+                        android:minLines="2"
+                        android:text="@string/street_unknown"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/street_text_size"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/cityText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="@string/city_unknown"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/city_text_size" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -600,37 +579,9 @@
                     android:orientation="vertical"
                     android:padding="@dimen/card_padding">
 
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center_horizontal"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <ImageView
-                            android:layout_width="@dimen/clock_title_icon_size"
-                            android:layout_height="@dimen/clock_title_icon_size"
-                            android:contentDescription="@null"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_clock"
-                            app:tint="@color/accent" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:includeFontPadding="false"
-                            android:maxLines="1"
-                            android:text="@string/clock_card_title"
-                            android:textColor="@color/text_primary"
-                            android:textSize="@dimen/clock_title_size"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
                     <FrameLayout
                         android:layout_width="match_parent"
                         android:layout_height="0dp"
-                        android:layout_marginTop="2dp"
                         android:layout_weight="1">
 
                         <com.akeed.speed.ui.ClockView
