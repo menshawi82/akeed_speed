@@ -118,6 +118,11 @@
     <string name="settings_calibration_label">معايرة عرض السرعة</string>
     <string name="settings_calibration_note">تُضاف النسبة إلى سرعة GPS وتُطبّق على العرض والتنبيه معًا، ولا تؤثر على وضع التجربة. عداد السيارة يقرأ عادة أعلى من السرعة الحقيقية.</string>
     <string name="settings_section_appearance">المظهر</string>
+    <string name="settings_theme_label">مظهر التطبيق</string>
+    <string name="settings_theme_hint">الوضع التلقائي يبدّل بين الفاتح والغامق حسب الوقت: نهاري من 6 صباحًا إلى 6 مساءً، وليلي فيما عدا ذلك.</string>
+    <string name="theme_mode_night">ليلي</string>
+    <string name="theme_mode_day">نهاري</string>
+    <string name="theme_mode_auto">تلقائي</string>
     <string name="settings_section_background">التشغيل في الخلفية</string>
     <string name="switch_auto_start">التشغيل التلقائي عند إقلاع الشاشة</string>
     <string name="switch_overlay">الشريط العائم فوق التطبيقات الأخرى</string>

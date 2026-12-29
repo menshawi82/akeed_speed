@@ -51,7 +51,8 @@ class SpeedGaugeView @JvmOverloads constructor(
     private val colorGaugeTickMajor = ContextCompat.getColor(context, R.color.gauge_tick_major)
     private val colorGaugeTickMinor = ContextCompat.getColor(context, R.color.gauge_tick_minor)
     private val colorWhite = ContextCompat.getColor(context, R.color.white)
-    private val colorNeedleOutline = ContextCompat.getColor(context, R.color.bg_deep)
+    private val colorGaugeNeedle = ContextCompat.getColor(context, R.color.gauge_needle)
+    private val colorGaugeNeedleOutline = ContextCompat.getColor(context, R.color.gauge_needle_outline)
 
     private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -458,12 +459,12 @@ class SpeedGaugeView @JvmOverloads constructor(
         )
         needlePath.close()
 
-        needlePaint.color = colorNeedleOutline
+        needlePaint.color = colorGaugeNeedleOutline
         needlePaint.alpha = 230
         needlePaint.strokeWidth = r * 0.022f
         canvas.drawPath(needlePath, needlePaint)
 
-        fillPaint.color = colorWhite
+        fillPaint.color = colorGaugeNeedle
         fillPaint.alpha = 255
         canvas.drawPath(needlePath, fillPaint)
         needlePaint.color = colorWhite

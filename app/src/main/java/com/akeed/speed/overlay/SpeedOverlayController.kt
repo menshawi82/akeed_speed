@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import com.akeed.speed.MainActivity
 import com.akeed.speed.R
+import com.akeed.speed.settings.AppTheme
 import com.akeed.speed.ui.LimitSignView
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -28,14 +29,16 @@ class SpeedOverlayController(private val context: Context) {
 
     private val windowManager =
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private val density = context.resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var uiContext: Context = context
+    private var density = context.resources.displayMetrics.density
 
-    private val colorSurface = ContextCompat.getColor(context, R.color.surface)
-    private val colorStroke = ContextCompat.getColor(context, R.color.stroke)
-    private val colorDanger = ContextCompat.getColor(context, R.color.danger)
-    private val colorTextPrimary = ContextCompat.getColor(context, R.color.text_primary)
-    private val colorTextSecondary = ContextCompat.getColor(context, R.color.text_secondary)
+    private var colorSurface = 0
+    private var colorStroke = 0
+    private var colorDanger = 0
+    private var colorTextPrimary = 0
+    private var colorTextSecondary = 0
+    private var appliedDark: Boolean? = null
 
     private var root: LinearLayout? = null
     private var speedText: TextView? = null
@@ -55,6 +58,7 @@ class SpeedOverlayController(private val context: Context) {
     private var dragging = false
 
     fun update(speedKmh: Float?, limitKmh: Int?, alert: Boolean) {
+        ensureTheme()
         val view = ensureView()
         val speedLabel = speedKmh?.roundToInt()?.coerceAtLeast(0)?.toString()
             ?: context.getString(R.string.speed_placeholder)
@@ -74,6 +78,7 @@ class SpeedOverlayController(private val context: Context) {
     }
 
     fun show() {
+        ensureTheme()
         if (shown) return
         if (!Settings.canDrawOverlays(context)) return
         val view = ensureView()
@@ -101,9 +106,31 @@ class SpeedOverlayController(private val context: Context) {
         alertBackground = false
     }
 
+    private fun ensureTheme() {
+        val dark = AppTheme.isDarkNow(context)
+        if (dark == appliedDark) return
+        appliedDark = dark
+        val wasShown = shown
+        hide()
+        root = null
+        speedText = null
+        limitSign = null
+        lastSpeedText = null
+        lastAlert = false
+        alertBackground = false
+        uiContext = AppTheme.themedContext(context)
+        density = uiContext.resources.displayMetrics.density
+        colorSurface = ContextCompat.getColor(uiContext, R.color.surface)
+        colorStroke = ContextCompat.getColor(uiContext, R.color.stroke)
+        colorDanger = ContextCompat.getColor(uiContext, R.color.danger)
+        colorTextPrimary = ContextCompat.getColor(uiContext, R.color.text_primary)
+        colorTextSecondary = ContextCompat.getColor(uiContext, R.color.text_secondary)
+        if (wasShown) show()
+    }
+
     private fun ensureView(): LinearLayout {
         root?.let { return it }
-        val container = LinearLayout(context).apply {
+        val container = LinearLayout(uiContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -113,7 +140,7 @@ class SpeedOverlayController(private val context: Context) {
             background = buildBackground(false)
         }
 
-        val speed = TextView(context).apply {
+        val speed = TextView(uiContext).apply {
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
             setTextColor(colorTextPrimary)
@@ -121,7 +148,7 @@ class SpeedOverlayController(private val context: Context) {
             text = context.getString(R.string.speed_placeholder)
         }
 
-        val unit = TextView(context).apply {
+        val unit = TextView(uiContext).apply {
             text = context.getString(R.string.speed_unit)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(colorTextSecondary)
@@ -136,7 +163,7 @@ class SpeedOverlayController(private val context: Context) {
         }
 
         val signSize = (36f * density).roundToInt()
-        val sign = LimitSignView(context).apply {
+        val sign = LimitSignView(uiContext).apply {
             layoutParams = LinearLayout.LayoutParams(signSize, signSize)
         }
 
@@ -224,7 +251,7 @@ class SpeedOverlayController(private val context: Context) {
             WindowManager.LayoutParams.TYPE_PHONE
         }
         if (!hasPosition) {
-            val widthPixels = context.resources.displayMetrics.widthPixels
+            val widthPixels = uiContext.resources.displayMetrics.widthPixels
             lastX = widthPixels - (150f * density).roundToInt() - (16f * density).roundToInt()
             lastY = (140f * density).roundToInt()
             hasPosition = true

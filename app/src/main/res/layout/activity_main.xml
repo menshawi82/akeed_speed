@@ -224,7 +224,7 @@
                                 android:includeFontPadding="false"
                                 android:maxLines="1"
                                 android:text="@string/speed_placeholder"
-                                android:textColor="@color/white"
+                                android:textColor="@color/speed_value"
                                 android:textStyle="bold"
                                 app:autoSizeMaxTextSize="@dimen/speed_auto_max"
                                 app:autoSizeMinTextSize="@dimen/speed_auto_min"
@@ -861,6 +861,33 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="10dp"
+                                android:includeFontPadding="false"
+                                android:text="@string/settings_theme_label"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="14sp" />
+
+                            <Spinner
+                                android:id="@+id/themeModeSpinner"
+                                android:layout_width="match_parent"
+                                android:layout_height="46dp"
+                                android:layout_marginTop="6dp"
+                                android:background="@null"
+                                android:popupBackground="@drawable/bg_popup"
+                                android:spinnerMode="dropdown" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:includeFontPadding="false"
+                                android:text="@string/settings_theme_hint"
+                                android:textColor="@color/text_muted"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
                                 android:includeFontPadding="false"
                                 android:text="@string/settings_gauge_label"
                                 android:textColor="@color/text_secondary"
@@ -1514,7 +1541,7 @@
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:text="GPS"
-                android:textColor="@color/bg_deep"
+                android:textColor="@color/on_accent"
                 android:textSize="17sp" />
 
             <TextView
@@ -1550,7 +1577,7 @@
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:text="@string/permission_allow"
-                android:textColor="@color/bg_deep"
+                android:textColor="@color/on_accent"
                 android:textSize="16sp"
                 android:textStyle="bold"
                 app:backgroundTint="@color/accent"

@@ -22,6 +22,9 @@ class AppSettingsRepository(context: Context) {
         clockTheme = AppSettings.sanitizeClockTheme(
             prefs.getInt(KEY_CLOCK_THEME, AppSettings.DEFAULT_CLOCK_THEME)
         ),
+        themeMode = AppSettings.sanitizeThemeMode(
+            prefs.getInt(KEY_THEME_MODE, AppSettings.DEFAULT_THEME_MODE)
+        ),
         autoStartOnBoot = prefs.getBoolean(KEY_AUTO_START_ON_BOOT, AppSettings.DEFAULT_AUTO_START_ON_BOOT),
         overlayEnabled = prefs.getBoolean(KEY_OVERLAY_ENABLED, AppSettings.DEFAULT_OVERLAY_ENABLED),
         idleClockEnabled = prefs.getBoolean(KEY_IDLE_CLOCK_ENABLED, AppSettings.DEFAULT_IDLE_CLOCK_ENABLED),
@@ -56,6 +59,12 @@ class AppSettingsRepository(context: Context) {
     fun setClockTheme(value: Int) {
         prefs.edit()
             .putInt(KEY_CLOCK_THEME, AppSettings.sanitizeClockTheme(value))
+            .apply()
+    }
+
+    fun setThemeMode(value: Int) {
+        prefs.edit()
+            .putInt(KEY_THEME_MODE, AppSettings.sanitizeThemeMode(value))
             .apply()
     }
 
@@ -109,6 +118,7 @@ class AppSettingsRepository(context: Context) {
         private const val KEY_TOLERANCE_KMH = "tolerance_kmh"
         private const val KEY_GAUGE_STYLE = "gauge_style"
         private const val KEY_CLOCK_THEME = "clock_theme"
+        private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_AUTO_START_ON_BOOT = "auto_start_on_boot"
         private const val KEY_OVERLAY_ENABLED = "overlay_enabled"
         private const val KEY_IDLE_CLOCK_ENABLED = "idle_clock_enabled"

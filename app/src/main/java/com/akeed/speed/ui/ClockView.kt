@@ -1,6 +1,7 @@
 package com.akeed.speed.ui
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -36,7 +37,13 @@ class ClockView @JvmOverloads constructor(
     private val colorTextPrimary = ContextCompat.getColor(context, R.color.text_primary)
     private val colorTextSecondary = ContextCompat.getColor(context, R.color.text_secondary)
     private val colorSurface = ContextCompat.getColor(context, R.color.surface)
-    private val neonFill = ColorUtils.blendARGB(colorAccent, Color.WHITE, 0.55f)
+    private val nightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    private val neonFill = if (nightMode) {
+        ColorUtils.blendARGB(colorAccent, Color.WHITE, 0.55f)
+    } else {
+        colorAccent
+    }
     private val arabicTypeface = ResourcesCompat.getFont(context, R.font.tajawal_bold)
         ?: Typeface.DEFAULT_BOLD
 

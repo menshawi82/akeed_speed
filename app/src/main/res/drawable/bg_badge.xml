@@ -3,6 +3,6 @@
     android:shape="oval">
     <gradient
         android:angle="315"
-        android:startColor="#4CF0E2"
-        android:endColor="#1B8FA8" />
+        android:startColor="@color/badge_start"
+        android:endColor="@color/badge_end" />
 </shape>

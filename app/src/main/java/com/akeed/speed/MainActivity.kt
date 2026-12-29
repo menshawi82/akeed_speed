@@ -47,6 +47,7 @@ import com.akeed.speed.domain.SpeedStatus
 import com.akeed.speed.domain.SpeedStatusResolver
 import com.akeed.speed.settings.AppSettings
 import com.akeed.speed.settings.AppSettingsRepository
+import com.akeed.speed.settings.AppTheme
 import com.akeed.speed.ui.ClockView
 import com.akeed.speed.ui.SpeedGaugeView
 import com.akeed.speed.update.AppUpdater
@@ -75,6 +76,7 @@ class MainActivity : AppCompatActivity() {
     private var suppressSpinnerCallbacks = false
     private var suppressAppearanceCallbacks = false
     private var panelOpen = false
+    private var restorePanelPending = false
     private var lastRenderedBannerStatus = SpeedStatus.NORMAL
     private var idleModeShown = false
     private var idleDismissedByTouch = false
@@ -106,6 +108,7 @@ class MainActivity : AppCompatActivity() {
     private val clockTicker = object : Runnable {
         override fun run() {
             updateClock()
+            syncAutoTheme()
             clockHandler.postDelayed(this, CLOCK_TICK_MS)
         }
     }
@@ -122,6 +125,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        restorePanelPending = savedInstanceState?.getBoolean(KEY_PANEL_OPEN, false) == true
         repository = LocalSpeedLimitRepository(offlineZoneStore.loadZones())
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -141,6 +145,11 @@ class MainActivity : AppCompatActivity() {
         appUpdater.deleteInstalledDownloads()
         if (appUpdater.isAutoCheckDue()) checkForUpdate(userInitiated = false)
         if (speedPackUpdater.isAutoCheckDue()) updateSpeedPack(userInitiated = false)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_PANEL_OPEN, panelOpen)
     }
 
     override fun onDestroy() {
@@ -174,7 +183,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         startedActivities = (startedActivities - 1).coerceAtLeast(0)
-        MonitorState.uiVisible = startedActivities > 0
+        if (!isChangingConfigurations) MonitorState.uiVisible = startedActivities > 0
         clockHandler.removeCallbacks(clockTicker)
         MonitorState.removeListener(stateListener)
         regionPackManager.removeListener(regionPackListener)
@@ -228,6 +237,7 @@ class MainActivity : AppCompatActivity() {
             settings.calibrationPercent - AppSettings.MIN_CALIBRATION_PERCENT
         binding.calibrationValue.text = formatCalibrationPercent(settings.calibrationPercent)
         suppressAppearanceCallbacks = true
+        binding.themeModeSpinner.setSelection(settings.themeMode, false)
         binding.gaugeStyleSpinner.setSelection(settings.gaugeStyle, false)
         binding.clockThemeSpinner.setSelection(settings.clockTheme, false)
         suppressAppearanceCallbacks = false
@@ -585,6 +595,24 @@ class MainActivity : AppCompatActivity() {
     )
 
     private fun setupAppearanceControls() {
+        binding.themeModeSpinner.adapter = createSpinnerAdapter(
+            listOf(
+                getString(R.string.theme_mode_night),
+                getString(R.string.theme_mode_day),
+                getString(R.string.theme_mode_auto)
+            )
+        )
+        binding.themeModeSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (suppressAppearanceCallbacks || updatingUi) return
+                if (settingsRepository.current().themeMode == position) return
+                settingsRepository.setThemeMode(position)
+                AppTheme.applyToApp(this@MainActivity)
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+
         binding.gaugeStyleSpinner.adapter = createSpinnerAdapter(gaugeStyleNames())
         binding.gaugeStyleSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -905,6 +933,10 @@ class MainActivity : AppCompatActivity() {
 
         syncPanelControls(snapshot)
         maybePromptForUpdate()
+        if (restorePanelPending) {
+            restorePanelPending = false
+            if (!panelOpen) openPanel()
+        }
     }
 
     private fun renderStatus(snapshot: MonitorSnapshot) {
@@ -987,7 +1019,7 @@ class MainActivity : AppCompatActivity() {
         binding.speedValue.text = roundedSpeed?.toString() ?: getString(R.string.speed_placeholder)
         binding.speedValue.setTextColor(
             if (gaugeStyle == SpeedGaugeView.Style.MODERN && status == SpeedStatus.NORMAL) {
-                ContextCompat.getColor(this, R.color.white)
+                ContextCompat.getColor(this, R.color.speed_value)
             } else {
                 statusColor
             }
@@ -1323,6 +1355,12 @@ class MainActivity : AppCompatActivity() {
         return floatArrayOf(dx, dy, scale)
     }
 
+    private fun syncAutoTheme() {
+        if (settingsRepository.current().themeMode == AppTheme.MODE_AUTO) {
+            AppTheme.applyToApp(this)
+        }
+    }
+
     private fun updateClock() {
         val now = Calendar.getInstance()
         val is24Hour = DateFormat.is24HourFormat(this)
@@ -1425,6 +1463,7 @@ class MainActivity : AppCompatActivity() {
         private const val MOVING_SPEED_KMH = 5f
         private const val UI_PREFS_NAME = "akeed_speed_ui"
         private const val KEY_ASKED_LOCATION = "asked_location"
+        private const val KEY_PANEL_OPEN = "panel_open"
         private const val IDLE_DRIFT_DP = 6f
         private const val IDLE_DRIFT_SCALE = 0.02f
         private const val IDLE_DRIFT_DURATION_MS = 6_000L

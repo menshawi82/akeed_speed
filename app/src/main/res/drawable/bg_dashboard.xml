@@ -14,13 +14,13 @@
                 android:startY="0"
                 android:type="linear">
                 <item
-                    android:color="#0A1424"
+                    android:color="@color/dashboard_bg_top"
                     android:offset="0" />
                 <item
-                    android:color="#060C15"
+                    android:color="@color/dashboard_bg_mid"
                     android:offset="0.5" />
                 <item
-                    android:color="#04080F"
+                    android:color="@color/dashboard_bg_bottom"
                     android:offset="1" />
             </gradient>
         </aapt:attr>
@@ -35,13 +35,13 @@
                 android:startY="350"
                 android:type="radial">
                 <item
-                    android:color="#2814283F"
+                    android:color="@color/dashboard_glow_center"
                     android:offset="0" />
                 <item
-                    android:color="#0F14283F"
+                    android:color="@color/dashboard_glow_mid"
                     android:offset="0.6" />
                 <item
-                    android:color="#0014283F"
+                    android:color="@color/dashboard_glow_edge"
                     android:offset="1" />
             </gradient>
         </aapt:attr>
